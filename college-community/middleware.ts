@@ -1,53 +1,46 @@
-/**
- * Next.js Edge Middleware — Admin Route Protection
- *
- * Runs on every request matching the matcher configuration.
- *
- * Rules:
- *  1. /admin/login and /api/admin/login are strictly public (excluded from redirect loop).
- *  2. For /api/admin/*, unauthenticated/invalid requests return JSON 401 instead of redirecting.
- *  3. For /admin/* pages, unauthenticated/invalid requests redirect to /admin/login.
- *  4. If the token is valid, allow the request to proceed.
- */
-
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { type NextFetchEvent, type NextRequest, NextResponse } from "next/server";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { verifyAdminJwt } from "@/lib/auth/jwt";
 
-const COOKIE_NAME = "admin_token";
-const LOGIN_PATH = "/admin/login";
-const LOGIN_API_PATH = "/api/admin/login";
+// ─── Admin Auth Configuration ────────────────────────────────────────────────
+const ADMIN_COOKIE_NAME = "admin_token";
+const ADMIN_LOGIN_PATH = "/admin/login";
+const ADMIN_LOGIN_API = "/api/admin/login";
 
-export async function middleware(request: NextRequest) {
+/**
+ * Custom Admin JWT Auth Handler.
+ * Runs strictly on /admin/* and /api/admin/* routes.
+ * Completely separate from Clerk.
+ */
+async function handleAdminAuth(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // 1. Allow public admin endpoints without authentication (prevents redirect loops)
-  if (pathname === LOGIN_PATH || pathname === LOGIN_API_PATH) {
+  // 1. Allow public admin endpoints without token verification
+  if (pathname === ADMIN_LOGIN_PATH || pathname === ADMIN_LOGIN_API) {
     return NextResponse.next();
   }
 
   const isApi = pathname.startsWith("/api/admin");
 
-  // Helper for unauthenticated response: 401 JSON for APIs, redirect for pages
   const reject = (clearCookie = false) => {
     if (isApi) {
       const res = NextResponse.json(
         { success: false, message: "Unauthorized. Admin authentication required." },
         { status: 401 }
       );
-      if (clearCookie) res.cookies.delete(COOKIE_NAME);
+      if (clearCookie) res.cookies.delete(ADMIN_COOKIE_NAME);
       return res;
     }
 
-    const loginUrl = new URL(LOGIN_PATH, request.url);
+    const loginUrl = new URL(ADMIN_LOGIN_PATH, request.url);
     loginUrl.searchParams.set("from", pathname);
     const res = NextResponse.redirect(loginUrl);
-    if (clearCookie) res.cookies.delete(COOKIE_NAME);
+    if (clearCookie) res.cookies.delete(ADMIN_COOKIE_NAME);
     return res;
   };
 
   // 2. Extract admin_token from cookies or Authorization Bearer header
-  let token = request.cookies.get(COOKIE_NAME)?.value;
+  let token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) {
     const authHeader = request.headers.get("authorization");
     if (authHeader?.startsWith("Bearer ")) {
@@ -59,7 +52,7 @@ export async function middleware(request: NextRequest) {
     return reject(false);
   }
 
-  // 3. Cryptographically verify the token using jose
+  // 3. Verify JWT with jose
   try {
     await verifyAdminJwt(token);
     return NextResponse.next();
@@ -69,6 +62,37 @@ export async function middleware(request: NextRequest) {
   }
 }
 
+// ─── Student (Clerk) Auth Configuration ───────────────────────────────────────
+// Define routes that require authenticated student sessions
+const isStudentProtectedRoute = createRouteMatcher([
+  "/dashboard(.*)",
+  "/profile(.*)",
+]);
+
+const clerkHandler = clerkMiddleware(async (auth, request) => {
+  if (isStudentProtectedRoute(request)) {
+    await auth.protect();
+  }
+});
+
+// ─── Unified Middleware ───────────────────────────────────────────────────────
+export async function middleware(request: NextRequest, event: NextFetchEvent) {
+  const { pathname } = request.nextUrl;
+
+  // CRITICAL: Completely bypass Clerk for all admin routes to prevent conflicts
+  if (pathname.startsWith("/admin") || pathname.startsWith("/api/admin")) {
+    return handleAdminAuth(request);
+  }
+
+  // Delegate all student & public routes to Clerk
+  return clerkHandler(request, event);
+}
+
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*"],
+  matcher: [
+    // Skip Next.js internals and static files, unless found in search params
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    // Always run for API routes
+    "/(api|trpc)(.*)",
+  ],
 };
