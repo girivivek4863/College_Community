@@ -9,10 +9,14 @@ export interface IStudent extends Document {
   firstName?: string;
   lastName?: string;
   avatar?: string;
+  rollNumber?: string;
+  branch?: string;
+  yearOrSemester?: string;
   departmentId?: Types.ObjectId;
   courseId?: Types.ObjectId;
   semesterId?: Types.ObjectId;
   sectionId?: Types.ObjectId;
+  isOnboarded: boolean;
   role: "student";
   createdAt: Date;
   updatedAt: Date;
@@ -53,6 +57,21 @@ const studentSchema = new Schema<IStudent>(
       type: String,
       trim: true,
     },
+    rollNumber: {
+      type: String,
+      trim: true,
+      sparse: true,
+      unique: true,
+      index: true,
+    },
+    branch: {
+      type: String,
+      trim: true,
+    },
+    yearOrSemester: {
+      type: String,
+      trim: true,
+    },
     departmentId: {
       type: Schema.Types.ObjectId,
       ref: "Department",
@@ -73,6 +92,11 @@ const studentSchema = new Schema<IStudent>(
       ref: "Section",
       index: true,
     },
+    isOnboarded: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     role: {
       type: String,
       default: "student",
@@ -91,4 +115,3 @@ const Student: Model<IStudent> =
   mongoose.model<IStudent>("Student", studentSchema);
 
 export default Student;
-

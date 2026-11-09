@@ -63,15 +63,41 @@ async function handleAdminAuth(request: NextRequest) {
 }
 
 // ─── Student (Clerk) Auth Configuration ───────────────────────────────────────
-// Define routes that require authenticated student sessions
 const isStudentProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
   "/profile(.*)",
 ]);
 
+const isOnboardingRoute = createRouteMatcher(["/onboarding(.*)"]);
+
 const clerkHandler = clerkMiddleware(async (auth, request) => {
+  const { sessionClaims } = await auth();
+
+  // Extract isOnboarded flag if custom Clerk session claims or metadata are configured
+  const metadata =
+    (sessionClaims?.metadata as Record<string, unknown> | undefined) ||
+    (sessionClaims?.publicMetadata as Record<string, unknown> | undefined);
+  const isOnboarded = metadata?.isOnboarded;
+
+  // 1. Protect student routes (e.g. /dashboard, /profile)
   if (isStudentProtectedRoute(request)) {
     await auth.protect();
+
+    // If metadata explicitly indicates not onboarded, redirect to /onboarding
+    if (isOnboarded === false) {
+      const onboardingUrl = new URL("/onboarding", request.url);
+      return NextResponse.redirect(onboardingUrl);
+    }
+  }
+
+  // 2. Protect /onboarding route (requires login; if already onboarded, send to /dashboard)
+  if (isOnboardingRoute(request)) {
+    await auth.protect();
+
+    if (isOnboarded === true) {
+      const dashboardUrl = new URL("/dashboard", request.url);
+      return NextResponse.redirect(dashboardUrl);
+    }
   }
 });
 
