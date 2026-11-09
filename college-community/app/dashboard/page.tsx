@@ -3,10 +3,15 @@ import { UserButton } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getStudentDashboardData } from "@/app/actions/dashboard";
+import { getActiveBanners, getStudentAnnouncements } from "@/app/actions/announcements";
+import { getStudentResourceCounts } from "@/app/actions/student-resources";
+import BannerCarousel from "@/components/student/BannerCarousel";
+import AnnouncementsWidget from "@/components/student/AnnouncementsWidget";
+import QuickActionsWidget from "@/components/student/QuickActionsWidget";
 
 export const metadata = {
   title: "Student Dashboard — College Community",
-  description: "Your personalized college campus and academic overview.",
+  description: "Your personalized college campus, announcements, and academic overview.",
 };
 
 export default async function StudentDashboardPage() {
@@ -16,7 +21,7 @@ export default async function StudentDashboardPage() {
     redirect("/sign-in");
   }
 
-  // Fetch aggregated data via Server Action
+  // 1. Fetch student academic hierarchy data
   const data = await getStudentDashboardData();
 
   // If student hasn't completed onboarding, redirect to onboarding flow
@@ -25,6 +30,14 @@ export default async function StudentDashboardPage() {
   }
 
   const { student, department, courses, currentSemesterNumber, sections, classmates } = data;
+
+  // 2. Fetch banners, cohort announcements, and academic resource counts concurrently
+  const [banners, announcements, resourceCounts] = await Promise.all([
+    getActiveBanners(),
+    getStudentAnnouncements(student.branch),
+    getStudentResourceCounts(student.branch, student.yearOrSemester),
+  ]);
+
   const user = await currentUser();
   const displayName = student.name || user?.firstName || "Student";
 
@@ -61,9 +74,11 @@ export default async function StudentDashboardPage() {
 
       {/* ── Main Container ── */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-        {/* ── Welcome Banner & Student Digital Identity Badge ── */}
+        {/* ── 1. Top-Level Hero Banner Carousel ── */}
+        <BannerCarousel banners={banners} />
+
+        {/* ── 2. Welcome Banner & Student Digital Identity Badge ── */}
         <div className="rounded-2xl bg-gradient-to-r from-indigo-800 via-indigo-700 to-blue-700 p-6 sm:p-8 text-white shadow-xl shadow-indigo-800/15 relative overflow-hidden">
-          {/* Subtle background decoration */}
           <div className="absolute right-0 top-0 translate-x-12 -translate-y-8 opacity-10 pointer-events-none">
             <svg width="400" height="400" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3z" />
@@ -116,7 +131,7 @@ export default async function StudentDashboardPage() {
           </div>
         </div>
 
-        {/* ── Aggregated Academic KPI Stats Grid (4 Cards) ── */}
+        {/* ── 3. Aggregated Academic KPI Stats Grid (4 Cards) ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {/* Card 1: Department Info */}
           <div className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-sm hover:shadow-md transition">
@@ -179,11 +194,23 @@ export default async function StudentDashboardPage() {
           </div>
         </div>
 
-        {/* ── Two-Column Main Layout ── */}
+        {/* ── 4. Main Two-Column Grid ── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* ── Left / Center Column (2 cols) ── */}
           <div className="lg:col-span-2 space-y-8">
-            {/* Section 1: Department Courses */}
+            {/* Widget 1: Important Announcements */}
+            <AnnouncementsWidget
+              announcements={announcements}
+              cohortName={student.branch}
+            />
+
+            {/* Widget 2: Stage 10 Academic Resources Quick Actions (2x2 Grid) */}
+            <QuickActionsWidget
+              counts={resourceCounts}
+              cohortName={student.branch}
+            />
+
+            {/* Widget 3: Department Curriculum & Programs */}
             <div className="rounded-2xl border border-gray-200/90 bg-white p-6 sm:p-7 shadow-sm">
               <div className="flex items-center justify-between mb-5">
                 <div>
@@ -234,7 +261,7 @@ export default async function StudentDashboardPage() {
               )}
             </div>
 
-            {/* Section 2: Active Sections for Current Semester */}
+            {/* Widget 4: Active Sections for Current Semester */}
             <div className="rounded-2xl border border-gray-200/90 bg-white p-6 sm:p-7 shadow-sm">
               <div className="flex items-center justify-between mb-5">
                 <div>
@@ -277,44 +304,6 @@ export default async function StudentDashboardPage() {
                   </p>
                 </div>
               )}
-            </div>
-
-            {/* Section 3: Campus Discussion & Quick Resources */}
-            <div className="rounded-2xl border border-gray-200/90 bg-white p-6 sm:p-7 shadow-sm">
-              <h2 className="text-lg font-bold text-gray-900 mb-1">Campus Hub Quick Access</h2>
-              <p className="text-sm text-gray-500 mb-5">Direct tools for your class cohort</p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/60 hover:bg-white hover:border-indigo-200 hover:shadow-sm transition cursor-pointer">
-                  <div className="h-9 w-9 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center mb-3">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
-                    </svg>
-                  </div>
-                  <h3 className="font-semibold text-gray-900 text-sm">Class Community</h3>
-                  <p className="text-xs text-gray-500 mt-1">Discuss notes and assignments with peers</p>
-                </div>
-
-                <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/60 hover:bg-white hover:border-blue-200 hover:shadow-sm transition cursor-pointer">
-                  <div className="h-9 w-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center mb-3">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                    </svg>
-                  </div>
-                  <h3 className="font-semibold text-gray-900 text-sm">Study Materials</h3>
-                  <p className="text-xs text-gray-500 mt-1">Lab files, pyqs, and faculty references</p>
-                </div>
-
-                <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/60 hover:bg-white hover:border-emerald-200 hover:shadow-sm transition cursor-pointer">
-                  <div className="h-9 w-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
-                    </svg>
-                  </div>
-                  <h3 className="font-semibold text-gray-900 text-sm">Notice Board</h3>
-                  <p className="text-xs text-gray-500 mt-1">Exam circulars and event calendar</p>
-                </div>
-              </div>
             </div>
           </div>
 

@@ -10,7 +10,7 @@ export const metadata = { title: "Dashboard — College Admin" };
  * Revalidate DB counts every 60 s via ISR so the page stays fresh without
  * hitting MongoDB on every single request.
  */
-export const revalidate = 60;
+
 
 // ─── Stat card sub-component ──────────────────────────────────────────────────
 
