@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { dbConnect } from "@/lib/db/connect";
@@ -18,6 +19,10 @@ export default async function OnboardingPage() {
   }
 
   await dbConnect();
+
+  await connection();
+  // Your existing code below this point
+  // const student = await Student.findOne({ clerkId: userId }).lean();
 
   // Check if student is already onboarded; if so, redirect directly to dashboard
   const student = await Student.findOne({ clerkId: userId }).lean();
