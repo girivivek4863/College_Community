@@ -1,0 +1,94 @@
+import mongoose, { Document, Model, Schema, Types } from "mongoose";
+
+// ─── TypeScript Interface ────────────────────────────────────────────────────
+
+export interface IStudent extends Document {
+  clerkId: string;
+  email: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  avatar?: string;
+  departmentId?: Types.ObjectId;
+  courseId?: Types.ObjectId;
+  semesterId?: Types.ObjectId;
+  sectionId?: Types.ObjectId;
+  role: "student";
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// ─── Schema ──────────────────────────────────────────────────────────────────
+
+const studentSchema = new Schema<IStudent>(
+  {
+    clerkId: {
+      type: String,
+      required: [true, "Clerk User ID is required"],
+      unique: true,
+      index: true,
+    },
+    email: {
+      type: String,
+      required: [true, "Email is required"],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
+    name: {
+      type: String,
+      required: [true, "Name is required"],
+      trim: true,
+    },
+    firstName: {
+      type: String,
+      trim: true,
+    },
+    lastName: {
+      type: String,
+      trim: true,
+    },
+    avatar: {
+      type: String,
+      trim: true,
+    },
+    departmentId: {
+      type: Schema.Types.ObjectId,
+      ref: "Department",
+      index: true,
+    },
+    courseId: {
+      type: Schema.Types.ObjectId,
+      ref: "Course",
+      index: true,
+    },
+    semesterId: {
+      type: Schema.Types.ObjectId,
+      ref: "Semester",
+      index: true,
+    },
+    sectionId: {
+      type: Schema.Types.ObjectId,
+      ref: "Section",
+      index: true,
+    },
+    role: {
+      type: String,
+      default: "student",
+      enum: ["student"],
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// ─── Model (Next.js hot-reload safe) ─────────────────────────────────────────
+
+const Student: Model<IStudent> =
+  mongoose.models.Student ||
+  mongoose.model<IStudent>("Student", studentSchema);
+
+export default Student;
+
