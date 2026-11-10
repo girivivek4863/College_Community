@@ -11,6 +11,8 @@ export const metadata = {
   description: "Complete your college profile to access campus discussions, sections, and events.",
 };
 
+export const instant = false;
+
 export default async function OnboardingPage() {
   const { userId } = await auth();
 

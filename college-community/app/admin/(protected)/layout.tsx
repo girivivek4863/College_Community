@@ -5,6 +5,7 @@ import { verifyAdminJwt } from "@/lib/auth/jwt";
 import LogoutButton from "@/components/admin/LogoutButton";
 
 export const metadata = { title: "Admin — College Community" };
+export const instant = false;
 
 /**
  * Layout for all protected admin pages (everything under /admin except /admin/login).
@@ -82,6 +83,18 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
               >
                 Academic Resources
+              </Link>
+              <Link
+                href="/admin/timetable"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Timetable
+              </Link>
+              <Link
+                href="/admin/lost-and-found"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Lost &amp; Found
               </Link>
             </nav>
           </div>

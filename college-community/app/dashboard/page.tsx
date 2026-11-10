@@ -5,9 +5,11 @@ import Link from "next/link";
 import { getStudentDashboardData } from "@/app/actions/dashboard";
 import { getActiveBanners, getStudentAnnouncements } from "@/app/actions/announcements";
 import { getStudentResourceCounts } from "@/app/actions/student-resources";
+import { getStudentTodayTimetable } from "@/app/actions/student-timetable";
 import BannerCarousel from "@/components/student/BannerCarousel";
 import AnnouncementsWidget from "@/components/student/AnnouncementsWidget";
 import QuickActionsWidget from "@/components/student/QuickActionsWidget";
+import TodayTimetableWidget from "@/components/student/TodayTimetableWidget";
 
 export const metadata = {
   title: "Student Dashboard — College Community",
@@ -31,11 +33,16 @@ export default async function StudentDashboardPage() {
 
   const { student, department, courses, currentSemesterNumber, sections, classmates } = data;
 
-  // 2. Fetch banners, cohort announcements, and academic resource counts concurrently
-  const [banners, announcements, resourceCounts] = await Promise.all([
+  // 2. Fetch banners, announcements, academic resource counts, and timetable concurrently
+  const [banners, announcements, resourceCounts, timetableData] = await Promise.all([
     getActiveBanners(),
     getStudentAnnouncements(student.branch),
     getStudentResourceCounts(student.branch, student.yearOrSemester),
+    getStudentTodayTimetable({
+      branch: student.branch,
+      yearOrSemester: student.yearOrSemester,
+      sectionName: sections[0]?.name,
+    }),
   ]);
 
   const user = await currentUser();
@@ -46,20 +53,43 @@ export default async function StudentDashboardPage() {
       {/* ── Top Navigation Bar ── */}
       <header className="sticky top-0 z-30 border-b border-gray-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold shadow-md shadow-indigo-600/20">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21" />
-              </svg>
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold shadow-md shadow-indigo-600/20">
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21" />
+                </svg>
+              </div>
+              <div>
+                <span className="font-bold text-gray-900 tracking-tight text-base sm:text-lg">
+                  College<span className="text-indigo-600">Community</span>
+                </span>
+                <span className="hidden sm:inline-block ml-2.5 text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100">
+                  Student Portal
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="font-bold text-gray-900 tracking-tight text-base sm:text-lg">
-                College<span className="text-indigo-600">Community</span>
-              </span>
-              <span className="hidden sm:inline-block ml-2.5 text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100">
-                Student Portal
-              </span>
-            </div>
+
+            <nav className="hidden lg:flex items-center gap-1 pl-4 border-l border-gray-200">
+              <Link
+                href="/dashboard"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-indigo-700 bg-indigo-50 border border-indigo-100 transition"
+              >
+                Dashboard
+              </Link>
+              <Link
+                href="/dashboard/resources"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Academic Resources
+              </Link>
+              <Link
+                href="/dashboard/lost-and-found"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Lost &amp; Found
+              </Link>
+            </nav>
           </div>
 
           <div className="flex items-center gap-4">
@@ -198,19 +228,27 @@ export default async function StudentDashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* ── Left / Center Column (2 cols) ── */}
           <div className="lg:col-span-2 space-y-8">
-            {/* Widget 1: Important Announcements */}
+            {/* Widget 1: Today's Daily Timetable (Stage 11) */}
+            <TodayTimetableWidget
+              initialData={timetableData}
+              branch={student.branch}
+              yearOrSemester={student.yearOrSemester}
+              sectionName={sections[0]?.name}
+            />
+
+            {/* Widget 2: Important Announcements */}
             <AnnouncementsWidget
               announcements={announcements}
               cohortName={student.branch}
             />
 
-            {/* Widget 2: Stage 10 Academic Resources Quick Actions (2x2 Grid) */}
+            {/* Widget 3: Stage 10 Academic Resources Quick Actions (2x2 Grid) */}
             <QuickActionsWidget
               counts={resourceCounts}
               cohortName={student.branch}
             />
 
-            {/* Widget 3: Department Curriculum & Programs */}
+            {/* Widget 4: Department Curriculum & Programs */}
             <div className="rounded-2xl border border-gray-200/90 bg-white p-6 sm:p-7 shadow-sm">
               <div className="flex items-center justify-between mb-5">
                 <div>

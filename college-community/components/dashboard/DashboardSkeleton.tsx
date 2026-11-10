@@ -37,6 +37,30 @@ export default function DashboardSkeleton() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main Column Skeleton */}
           <div className="lg:col-span-2 space-y-8">
+            {/* Timetable Planner Skeleton */}
+            <div className="rounded-2xl border border-gray-200 bg-white p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-gray-200" />
+                  <div className="space-y-1">
+                    <div className="h-5 w-40 rounded bg-gray-200" />
+                    <div className="h-3 w-28 rounded bg-gray-100" />
+                  </div>
+                </div>
+                <div className="h-6 w-24 rounded-full bg-gray-200" />
+              </div>
+              <div className="flex gap-2 pb-2">
+                {[1, 2, 3, 4, 5, 6].map((d) => (
+                  <div key={d} className="h-7 w-12 rounded-xl bg-gray-200" />
+                ))}
+              </div>
+              <div className="space-y-3 pt-2">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="h-20 rounded-2xl bg-gray-100 p-4" />
+                ))}
+              </div>
+            </div>
+
             {/* Announcements Widget Skeleton */}
             <div className="rounded-2xl border border-gray-200 bg-white p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-gray-100">
