@@ -3,7 +3,8 @@ import mongoose, { Document, Model, Schema, Types } from "mongoose";
 // ─── TypeScript Interface ────────────────────────────────────────────────────
 
 export interface ISemester extends Document {
-  number: number;
+  name: string;
+  number?: number;
   courseId: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -13,9 +14,14 @@ export interface ISemester extends Document {
 
 const semesterSchema = new Schema<ISemester>(
   {
+    name: {
+      type: String,
+      required: [true, "Semester name is required"],
+      trim: true,
+    },
     number: {
       type: Number,
-      required: [true, "Semester number is required"],
+      required: false,
     },
     courseId: {
       type: Schema.Types.ObjectId,
@@ -29,6 +35,19 @@ const semesterSchema = new Schema<ISemester>(
   }
 );
 
+// Auto-derive number from name (e.g. "Semester 5" -> 5) and name from number (5 -> "Semester 5")
+semesterSchema.pre("validate", function () {
+  if (!this.name && this.number != null) {
+    this.name = `Semester ${this.number}`;
+  }
+  if (this.name && this.number == null) {
+    const match = this.name.match(/\d+/);
+    if (match) {
+      this.number = parseInt(match[0], 10);
+    }
+  }
+});
+
 // ─── Model (Next.js hot-reload safe) ─────────────────────────────────────────
 
 const Semester: Model<ISemester> =
@@ -36,4 +55,3 @@ const Semester: Model<ISemester> =
   mongoose.model<ISemester>("Semester", semesterSchema);
 
 export default Semester;
-

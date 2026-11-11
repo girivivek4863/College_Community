@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import StudentProfileDropdown from "@/components/student/StudentProfileDropdown";
 import { dbConnect } from "@/lib/db/connect";
 import Student from "@/models/Student";
 import { getStudentResources } from "@/app/actions/student-resources";
@@ -91,10 +92,16 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
           </div>
 
           <div className="flex items-center gap-3 text-xs">
-            <span className="font-semibold text-gray-800">{student.name}</span>
-            <span className="font-mono bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-100">
+            <span className="font-semibold text-gray-800 hidden sm:inline">{student.name}</span>
+            <span className="font-mono bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-100 hidden sm:inline">
               {student.rollNumber}
             </span>
+            <StudentProfileDropdown
+              name={student.name}
+              email={student.email}
+              avatar={student.avatar}
+              rollNumber={student.rollNumber}
+            />
           </div>
         </div>
       </header>

@@ -1,0 +1,174 @@
+"use server";
+
+import { auth, currentUser } from "@clerk/nextjs/server";
+import { revalidatePath } from "next/cache";
+import mongoose from "mongoose";
+import { dbConnect } from "@/lib/db/connect";
+import Student from "@/models/Student";
+import Department from "@/models/Department";
+import Course from "@/models/Course";
+import Semester from "@/models/Semester";
+import Section from "@/models/Section";
+
+export interface StudentProfileData {
+  id: string;
+  clerkId: string;
+  name: string;
+  email: string;
+  avatar: string;
+  rollNumber: string;
+  mobileNumber: string;
+  branch: string;
+  yearOrSemester: string;
+  department: { id: string; name: string } | null;
+  course: { id: string; name: string } | null;
+  semester: { id: string; name: string; number?: number } | null;
+  section: { id: string; name: string } | null;
+  createdAt: string;
+  availableSemesters: { id: string; name: string }[];
+  availableSections: { id: string; name: string }[];
+}
+
+export async function getStudentProfile(): Promise<StudentProfileData | null> {
+  const { userId } = await auth();
+  if (!userId) return null;
+
+  await dbConnect();
+
+  const [studentDoc, user] = await Promise.all([
+    Student.findOne({ clerkId: userId })
+      .populate("departmentId", "name")
+      .populate("courseId", "name")
+      .populate("semesterId", "name number")
+      .populate("sectionId", "name")
+      .lean(),
+    currentUser(),
+  ]);
+
+  if (!studentDoc) return null;
+
+  const resolvedName =
+    studentDoc.name ||
+    (user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "Student");
+
+  const resolvedEmail =
+    studentDoc.email ||
+    user?.emailAddresses?.[0]?.emailAddress ||
+    "";
+
+  const resolvedAvatar =
+    studentDoc.avatar ||
+    user?.imageUrl ||
+    "";
+
+  // Fetch available semesters for the student's course (for progression editing)
+  let availableSemesters: { id: string; name: string }[] = [];
+  let availableSections: { id: string; name: string }[] = [];
+
+  const courseId = studentDoc.courseId?._id || studentDoc.courseId;
+  if (courseId) {
+    const sems = await Semester.find({ courseId }).sort({ number: 1, name: 1 }).lean();
+    availableSemesters = sems.map((s: any) => ({
+      id: s._id.toString(),
+      name: s.name || `Semester ${s.number || 1}`,
+    }));
+  }
+
+  const semesterId = studentDoc.semesterId?._id || studentDoc.semesterId;
+  if (semesterId) {
+    const secs = await Section.find({ semesterId }).sort({ name: 1 }).lean();
+    availableSections = secs.map((sec: any) => ({
+      id: sec._id.toString(),
+      name: sec.name,
+    }));
+  }
+
+  return {
+    id: studentDoc._id.toString(),
+    clerkId: studentDoc.clerkId,
+    name: resolvedName,
+    email: resolvedEmail,
+    avatar: resolvedAvatar,
+    rollNumber: studentDoc.rollNumber || "Not Assigned",
+    mobileNumber: studentDoc.mobileNumber || "",
+    branch: studentDoc.branch || "",
+    yearOrSemester: studentDoc.yearOrSemester || "",
+    department: studentDoc.departmentId
+      ? {
+          id: (studentDoc.departmentId as any)._id?.toString() || "",
+          name: (studentDoc.departmentId as any).name || "",
+        }
+      : null,
+    course: studentDoc.courseId
+      ? {
+          id: (studentDoc.courseId as any)._id?.toString() || "",
+          name: (studentDoc.courseId as any).name || "",
+        }
+      : null,
+    semester: studentDoc.semesterId
+      ? {
+          id: (studentDoc.semesterId as any)._id?.toString() || "",
+          name: (studentDoc.semesterId as any).name || `Semester ${(studentDoc.semesterId as any).number || 1}`,
+          number: (studentDoc.semesterId as any).number,
+        }
+      : null,
+    section: studentDoc.sectionId
+      ? {
+          id: (studentDoc.sectionId as any)._id?.toString() || "",
+          name: (studentDoc.sectionId as any).name || "",
+        }
+      : null,
+    createdAt: studentDoc.createdAt ? new Date(studentDoc.createdAt).toISOString() : new Date().toISOString(),
+    availableSemesters,
+    availableSections,
+  };
+}
+
+export async function updateStudentProfile(formData: {
+  mobileNumber?: string;
+  semesterId?: string;
+  sectionId?: string;
+}): Promise<{ success: boolean; message: string }> {
+  const { userId } = await auth();
+  if (!userId) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  await dbConnect();
+
+  const student = await Student.findOne({ clerkId: userId });
+  if (!student) {
+    return { success: false, message: "Student record not found." };
+  }
+
+  // Update Mobile Number
+  if (formData.mobileNumber !== undefined) {
+    student.mobileNumber = formData.mobileNumber.trim();
+  }
+
+  // Update Semester Progression if provided
+  if (formData.semesterId && mongoose.Types.ObjectId.isValid(formData.semesterId)) {
+    const semDoc = await Semester.findById(formData.semesterId);
+    if (semDoc) {
+      student.semesterId = semDoc._id as mongoose.Types.ObjectId;
+      student.yearOrSemester = semDoc.name || `Semester ${semDoc.number || 1}`;
+    }
+  }
+
+  // Update Section if provided
+  if (formData.sectionId && mongoose.Types.ObjectId.isValid(formData.sectionId)) {
+    const secDoc = await Section.findById(formData.sectionId);
+    if (secDoc) {
+      student.sectionId = secDoc._id as mongoose.Types.ObjectId;
+    }
+  }
+
+  await student.save();
+
+  revalidatePath("/dashboard/profile");
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/settings");
+
+  return { success: true, message: "Profile details updated successfully." };
+}
+

@@ -10,6 +10,7 @@ export interface IStudent extends Document {
   lastName?: string;
   avatar?: string;
   rollNumber?: string;
+  mobileNumber?: string;
   branch?: string;
   yearOrSemester?: string;
   departmentId?: Types.ObjectId;
@@ -63,6 +64,10 @@ const studentSchema = new Schema<IStudent>(
       sparse: true,
       unique: true,
       index: true,
+    },
+    mobileNumber: {
+      type: String,
+      trim: true,
     },
     branch: {
       type: String,

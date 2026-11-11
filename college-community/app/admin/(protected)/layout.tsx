@@ -73,6 +73,12 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
                 Dashboard
               </Link>
               <Link
+                href="/admin/academic"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Academic Structure
+              </Link>
+              <Link
                 href="/admin/content-management"
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
               >
@@ -95,6 +101,18 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
               >
                 Lost &amp; Found
+              </Link>
+              <Link
+                href="/admin/clubs"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Clubs
+              </Link>
+              <Link
+                href="/admin/discussions"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Discussions
               </Link>
             </nav>
           </div>

@@ -4,6 +4,9 @@ import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { dbConnect } from "@/lib/db/connect";
 import Student from "@/models/Student";
 import Department from "@/models/Department";
+import Course from "@/models/Course";
+import Semester from "@/models/Semester";
+import Section from "@/models/Section";
 import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 
@@ -12,12 +15,19 @@ export interface OnboardingResult {
   message?: string;
 }
 
-export async function completeOnboarding(formData: {
+export interface OnboardingFormData {
   rollNumber: string;
-  department: string;
-  semester: string;
+  departmentId?: string;
+  courseId?: string;
+  semesterId?: string;
+  sectionId?: string;
+  // Fallbacks for backwards compatibility
+  department?: string;
+  semester?: string;
   section?: string;
-}): Promise<OnboardingResult> {
+}
+
+export async function completeOnboarding(formData: OnboardingFormData): Promise<OnboardingResult> {
   const { userId } = await auth();
 
   if (!userId) {
@@ -25,19 +35,25 @@ export async function completeOnboarding(formData: {
   }
 
   const rollNumber = formData.rollNumber?.trim().toUpperCase();
-  const departmentNameOrId = formData.department?.trim();
-  const semester = formData.semester?.trim();
-  const section = formData.section?.trim().toUpperCase();
+  const departmentId = formData.departmentId?.trim();
+  const courseId = formData.courseId?.trim();
+  const semesterId = formData.semesterId?.trim();
+  const sectionId = formData.sectionId?.trim();
 
   // Basic validation
   if (!rollNumber) {
     return { success: false, message: "University Roll Number is required." };
   }
-  if (!departmentNameOrId) {
-    return { success: false, message: "Department/Branch is required." };
+
+  // Ensure either hierarchical IDs or legacy fields are present
+  if (!departmentId && !formData.department?.trim()) {
+    return { success: false, message: "Department selection is required." };
   }
-  if (!semester) {
-    return { success: false, message: "Semester/Year is required." };
+  if (!courseId && !formData.department?.trim()) {
+    return { success: false, message: "Course / Branch selection is required." };
+  }
+  if (!semesterId && !formData.semester?.trim()) {
+    return { success: false, message: "Semester selection is required." };
   }
 
   try {
@@ -56,24 +72,63 @@ export async function completeOnboarding(formData: {
       };
     }
 
-    // Resolve Department ID if an existing Department is referenced
-    let departmentId: mongoose.Types.ObjectId | undefined = undefined;
-    let branchName = departmentNameOrId;
+    // Resolve entities from IDs if provided
+    let resolvedDeptId: mongoose.Types.ObjectId | undefined = undefined;
+    let resolvedCourseId: mongoose.Types.ObjectId | undefined = undefined;
+    let resolvedSemesterId: mongoose.Types.ObjectId | undefined = undefined;
+    let resolvedSectionId: mongoose.Types.ObjectId | undefined = undefined;
+    let branchName = "";
+    let semesterName = "";
 
-    if (mongoose.Types.ObjectId.isValid(departmentNameOrId)) {
-      const deptDoc = await Department.findById(departmentNameOrId);
+    if (departmentId && mongoose.Types.ObjectId.isValid(departmentId)) {
+      const deptDoc = await Department.findById(departmentId);
       if (deptDoc) {
-        departmentId = deptDoc._id as mongoose.Types.ObjectId;
-        branchName = deptDoc.name;
+        resolvedDeptId = deptDoc._id as mongoose.Types.ObjectId;
       }
-    } else {
-      const deptDoc = await Department.findOne({
-        name: { $regex: new RegExp(`^${departmentNameOrId}$`, "i") },
-      });
-      if (deptDoc) {
-        departmentId = deptDoc._id as mongoose.Types.ObjectId;
-        branchName = deptDoc.name;
+    }
+
+    if (courseId && mongoose.Types.ObjectId.isValid(courseId)) {
+      const courseDoc = await Course.findById(courseId);
+      if (courseDoc) {
+        resolvedCourseId = courseDoc._id as mongoose.Types.ObjectId;
+        branchName = courseDoc.name;
+        if (!resolvedDeptId && courseDoc.departmentId) {
+          resolvedDeptId = courseDoc.departmentId as mongoose.Types.ObjectId;
+        }
       }
+    }
+
+    if (semesterId && mongoose.Types.ObjectId.isValid(semesterId)) {
+      const semDoc = await Semester.findById(semesterId);
+      if (semDoc) {
+        resolvedSemesterId = semDoc._id as mongoose.Types.ObjectId;
+        semesterName = semDoc.name || `Semester ${semDoc.number || 1}`;
+      }
+    }
+
+    if (sectionId && mongoose.Types.ObjectId.isValid(sectionId)) {
+      const secDoc = await Section.findById(sectionId);
+      if (secDoc) {
+        resolvedSectionId = secDoc._id as mongoose.Types.ObjectId;
+      }
+    }
+
+    // Fallback handling for legacy inputs
+    if (!branchName) {
+      const rawDept = formData.department?.trim() || "";
+      if (rawDept && mongoose.Types.ObjectId.isValid(rawDept)) {
+        const d = await Department.findById(rawDept);
+        if (d) {
+          resolvedDeptId = d._id as mongoose.Types.ObjectId;
+          branchName = d.name;
+        }
+      } else if (rawDept) {
+        branchName = rawDept;
+      }
+    }
+
+    if (!semesterName) {
+      semesterName = formData.semester?.trim() || "Semester 1";
     }
 
     // Ensure student record exists in MongoDB (in case webhook hasn't finished)
@@ -103,10 +158,11 @@ export async function completeOnboarding(formData: {
     // Update student details and mark isOnboarded: true
     user.rollNumber = rollNumber;
     user.branch = branchName;
-    user.yearOrSemester = semester;
-    if (departmentId) {
-      user.departmentId = departmentId;
-    }
+    user.yearOrSemester = semesterName;
+    if (resolvedDeptId) user.departmentId = resolvedDeptId;
+    if (resolvedCourseId) user.courseId = resolvedCourseId;
+    if (resolvedSemesterId) user.semesterId = resolvedSemesterId;
+    if (resolvedSectionId) user.sectionId = resolvedSectionId;
     user.isOnboarded = true;
 
     await user.save();
@@ -119,6 +175,7 @@ export async function completeOnboarding(formData: {
           isOnboarded: true,
           rollNumber,
           branch: branchName,
+          semester: semesterName,
         },
       });
     } catch (clerkErr) {
@@ -135,4 +192,3 @@ export async function completeOnboarding(formData: {
     };
   }
 }
-

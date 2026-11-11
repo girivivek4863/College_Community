@@ -1,7 +1,7 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { UserButton } from "@clerk/nextjs";
+import StudentProfileDropdown from "@/components/student/StudentProfileDropdown";
 import { getActiveItems } from "@/app/actions/lost-and-found";
 import LostAndFoundGallery from "@/components/student/LostAndFoundGallery";
 
@@ -60,6 +60,18 @@ export default async function LostAndFoundPage() {
               >
                 Lost &amp; Found
               </Link>
+              <Link
+                href="/dashboard/clubs"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Clubs
+              </Link>
+              <Link
+                href="/dashboard/chat"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Chat
+              </Link>
             </nav>
           </div>
 
@@ -70,7 +82,11 @@ export default async function LostAndFoundPage() {
             >
               &larr; Back to Dashboard
             </Link>
-            <UserButton />
+            <StudentProfileDropdown
+              name={studentName}
+              email={user?.emailAddresses?.[0]?.emailAddress}
+              avatar={user?.imageUrl}
+            />
           </div>
         </div>
       </header>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { dbConnect } from "@/lib/db/connect";
 import Department from "@/models/Department";
 import Course from "@/models/Course";
@@ -106,12 +107,23 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-8">
 
-      {/* ── Page heading ── */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Real-time overview of your college structure
-        </p>
+      {/* ── Page heading + Manage CTA ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Real-time overview of your college structure
+          </p>
+        </div>
+        <Link
+          href="/admin/academic"
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 transition"
+        >
+          <span>Manage Academic Structure</span>
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+          </svg>
+        </Link>
       </div>
 
       {/* ── Live stat cards ── */}
@@ -158,6 +170,18 @@ export default async function AdminDashboardPage() {
           Each department contains multiple courses → each course has multiple semesters
           → each semester has multiple sections.
         </p>
+        <div className="mt-4 pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <p className="text-xs text-gray-500">
+            Configure entities and relationships with full cascading updates in the structure builder.
+          </p>
+          <Link
+            href="/admin/academic"
+            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
+          >
+            <span>Open Structure Builder</span>
+            <span>&rarr;</span>
+          </Link>
+        </div>
       </div>
 
       {/* ── API quick-reference ── */}

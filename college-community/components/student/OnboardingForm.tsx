@@ -1,8 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { completeOnboarding } from "@/app/actions/onboarding";
+import {
+  getPublicCourses,
+  getPublicSemesters,
+  getPublicSections,
+} from "@/app/actions/academic-structure";
+import { CourseItem, SemesterItem, SectionItem } from "@/types/academic";
 
 interface DepartmentOption {
   _id: string;
@@ -23,59 +29,174 @@ export default function OnboardingForm({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  // Form Fields
   const [rollNumber, setRollNumber] = useState("");
-  const [selectedDept, setSelectedDept] = useState(
-    departments.length > 0 ? departments[0].name : "Computer Science & Engineering"
-  );
-  const [isCustomDept, setIsCustomDept] = useState(false);
-  const [customDept, setCustomDept] = useState("");
-  const [semester, setSemester] = useState("Semester 1");
-  const [section, setSection] = useState("");
+  const [selectedDeptId, setSelectedDeptId] = useState("");
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [selectedSemesterId, setSelectedSemesterId] = useState("");
+  const [selectedSectionId, setSelectedSectionId] = useState("");
+
+  // Cascading Dynamic Options
+  const [courses, setCourses] = useState<CourseItem[]>([]);
+  const [semesters, setSemesters] = useState<SemesterItem[]>([]);
+  const [sections, setSections] = useState<SectionItem[]>([]);
+
+  // Loading States for Cascading Fetching
+  const [loadingCourses, setLoadingCourses] = useState(false);
+  const [loadingSemesters, setLoadingSemesters] = useState(false);
+  const [loadingSections, setLoadingSections] = useState(false);
+
+  // Status & Error
   const [error, setError] = useState<string | null>(null);
 
-  const semesterOptions = [
-    "Semester 1 (1st Year)",
-    "Semester 2 (1st Year)",
-    "Semester 3 (2nd Year)",
-    "Semester 4 (2nd Year)",
-    "Semester 5 (3rd Year)",
-    "Semester 6 (3rd Year)",
-    "Semester 7 (4th Year)",
-    "Semester 8 (4th Year)",
-  ];
+  // ─── Cascading Effect: Department -> Courses ────────────────────────────────
+  useEffect(() => {
+    if (!selectedDeptId) {
+      setCourses([]);
+      setSelectedCourseId("");
+      setSemesters([]);
+      setSelectedSemesterId("");
+      setSections([]);
+      setSelectedSectionId("");
+      return;
+    }
 
+    let isMounted = true;
+    setLoadingCourses(true);
+    setSelectedCourseId("");
+    setSemesters([]);
+    setSelectedSemesterId("");
+    setSections([]);
+    setSelectedSectionId("");
+
+    getPublicCourses(selectedDeptId)
+      .then((data) => {
+        if (isMounted) {
+          setCourses(data);
+          setLoadingCourses(false);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load courses:", err);
+        if (isMounted) {
+          setCourses([]);
+          setLoadingCourses(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDeptId]);
+
+  // ─── Cascading Effect: Course -> Semesters ──────────────────────────────────
+  useEffect(() => {
+    if (!selectedCourseId) {
+      setSemesters([]);
+      setSelectedSemesterId("");
+      setSections([]);
+      setSelectedSectionId("");
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingSemesters(true);
+    setSelectedSemesterId("");
+    setSections([]);
+    setSelectedSectionId("");
+
+    getPublicSemesters(selectedCourseId)
+      .then((data) => {
+        if (isMounted) {
+          setSemesters(data);
+          setLoadingSemesters(false);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load semesters:", err);
+        if (isMounted) {
+          setSemesters([]);
+          setLoadingSemesters(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedCourseId]);
+
+  // ─── Cascading Effect: Semester -> Sections ─────────────────────────────────
+  useEffect(() => {
+    if (!selectedSemesterId) {
+      setSections([]);
+      setSelectedSectionId("");
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingSections(true);
+    setSelectedSectionId("");
+
+    getPublicSections(selectedSemesterId)
+      .then((data) => {
+        if (isMounted) {
+          setSections(data);
+          setLoadingSections(false);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load sections:", err);
+        if (isMounted) {
+          setSections([]);
+          setLoadingSections(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedSemesterId]);
+
+  // ─── Handle Form Submission ─────────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    const finalDept = isCustomDept ? customDept.trim() : selectedDept.trim();
-
-    if (!rollNumber.trim()) {
+    const cleanRoll = rollNumber.trim().toUpperCase();
+    if (!cleanRoll) {
       setError("Please enter your University Roll Number.");
       return;
     }
-    if (!finalDept) {
-      setError("Please select or enter your Department/Branch.");
+
+    if (!selectedDeptId) {
+      setError("Please select your Department.");
       return;
     }
-    if (!semester) {
+
+    if (!selectedCourseId) {
+      setError("Please select your Course / Branch.");
+      return;
+    }
+
+    if (!selectedSemesterId) {
       setError("Please select your current Semester.");
       return;
     }
 
     startTransition(async () => {
       const res = await completeOnboarding({
-        rollNumber: rollNumber.trim(),
-        department: finalDept,
-        semester: semester.trim(),
-        section: section.trim(),
+        rollNumber: cleanRoll,
+        departmentId: selectedDeptId,
+        courseId: selectedCourseId,
+        semesterId: selectedSemesterId,
+        sectionId: selectedSectionId || undefined,
       });
 
       if (res.success) {
         router.push("/dashboard");
         router.refresh();
       } else {
-        setError(res.message || "Something went wrong. Please try again.");
+        setError(res.message || "Failed to complete onboarding. Please try again.");
       }
     });
   };
@@ -89,7 +210,7 @@ export default function OnboardingForm({
           <p className="text-xs text-indigo-700">{userEmail}</p>
         </div>
         <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-200/60 text-indigo-800">
-          Account Setup
+          Academic Verification
         </span>
       </div>
 
@@ -97,7 +218,7 @@ export default function OnboardingForm({
       {error && (
         <div
           role="alert"
-          className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700 flex items-start gap-2"
+          className="rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-700 flex items-start gap-2.5 animate-fadeIn"
         >
           <svg className="h-5 w-5 text-red-500 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -106,11 +227,11 @@ export default function OnboardingForm({
               clipRule="evenodd"
             />
           </svg>
-          <span>{error}</span>
+          <span className="font-medium">{error}</span>
         </div>
       )}
 
-      {/* University Roll Number */}
+      {/* ── Field 1: University Roll Number ── */}
       <div>
         <label htmlFor="rollNumber" className="block text-sm font-semibold text-gray-800 mb-1">
           University Roll Number <span className="text-red-500">*</span>
@@ -126,115 +247,186 @@ export default function OnboardingForm({
           disabled={isPending}
         />
         <p className="mt-1 text-xs text-gray-500">
-          Used to link your academic records, attendance, and batch identity.
+          Must match your official university identity card or admission register.
         </p>
       </div>
 
-      {/* Branch / Department */}
+      {/* ── Field 2: Dropdown 1 (Department) ── */}
       <div>
-        <div className="flex items-center justify-between mb-1">
-          <label htmlFor="department" className="block text-sm font-semibold text-gray-800">
-            Department / Branch <span className="text-red-500">*</span>
-          </label>
-          <button
-            type="button"
-            onClick={() => setIsCustomDept(!isCustomDept)}
-            className="text-xs text-indigo-600 hover:text-indigo-800 hover:underline font-medium"
-          >
-            {isCustomDept ? "← Select from list" : "Other branch?"}
-          </button>
-        </div>
-
-        {isCustomDept ? (
-          <input
-            id="customDept"
-            type="text"
-            required
-            placeholder="Type your Branch (e.g. Mechanical Engineering)"
-            value={customDept}
-            onChange={(e) => setCustomDept(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 transition-all"
-            disabled={isPending}
-          />
-        ) : (
-          <select
-            id="department"
-            value={selectedDept}
-            onChange={(e) => setSelectedDept(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 transition-all"
-            disabled={isPending}
-          >
-            {departments.length > 0 ? (
-              departments.map((dept) => (
-                <option key={dept._id} value={dept.name}>
-                  {dept.name}
-                </option>
-              ))
-            ) : (
-              <>
-                <option value="Computer Science & Engineering">Computer Science & Engineering</option>
-                <option value="Information Technology">Information Technology</option>
-                <option value="Electronics & Communication">Electronics & Communication</option>
-                <option value="Electrical Engineering">Electrical Engineering</option>
-                <option value="Mechanical Engineering">Mechanical Engineering</option>
-                <option value="Civil Engineering">Civil Engineering</option>
-              </>
-            )}
-          </select>
+        <label htmlFor="department" className="block text-sm font-semibold text-gray-800 mb-1">
+          1. Department / Faculty <span className="text-red-500">*</span>
+        </label>
+        <select
+          id="department"
+          value={selectedDeptId}
+          onChange={(e) => setSelectedDeptId(e.target.value)}
+          className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 transition-all"
+          disabled={isPending}
+        >
+          <option value="">-- Select Your Department --</option>
+          {departments.map((dept) => (
+            <option key={dept._id} value={dept._id}>
+              {dept.name}
+            </option>
+          ))}
+        </select>
+        {departments.length === 0 && (
+          <p className="mt-1 text-xs text-amber-600">
+            No departments found. An administrator must configure academic departments.
+          </p>
         )}
       </div>
 
-      {/* Semester / Year & Section Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label htmlFor="semester" className="block text-sm font-semibold text-gray-800 mb-1">
-            Current Semester <span className="text-red-500">*</span>
+      {/* ── Field 3: Dropdown 2 (Course / Branch) ── */}
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label htmlFor="course" className="block text-sm font-semibold text-gray-800">
+            2. Course / Branch <span className="text-red-500">*</span>
           </label>
-          <select
-            id="semester"
-            value={semester}
-            onChange={(e) => setSemester(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 transition-all"
-            disabled={isPending}
-          >
-            {semesterOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
+          {loadingCourses && (
+            <span className="text-xs text-indigo-600 flex items-center gap-1 font-medium">
+              <span className="h-3 w-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+              Loading branches...
+            </span>
+          )}
         </div>
-
-        <div>
-          <label htmlFor="section" className="block text-sm font-semibold text-gray-800 mb-1">
-            Section / Batch <span className="text-gray-400 font-normal">(Optional)</span>
-          </label>
-          <input
-            id="section"
-            type="text"
-            placeholder="e.g. A, B, or CS-1"
-            value={section}
-            onChange={(e) => setSection(e.target.value.toUpperCase())}
-            className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 transition-all uppercase"
-            disabled={isPending}
-          />
-        </div>
+        <select
+          id="course"
+          value={selectedCourseId}
+          onChange={(e) => setSelectedCourseId(e.target.value)}
+          disabled={!selectedDeptId || loadingCourses || isPending}
+          className={`w-full rounded-lg border px-3.5 py-2.5 text-sm transition-all ${
+            !selectedDeptId
+              ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+              : "bg-white text-gray-900 border-gray-300 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          }`}
+        >
+          <option value="">
+            {!selectedDeptId
+              ? "← Select a Department first"
+              : loadingCourses
+              ? "Fetching branches..."
+              : courses.length === 0
+              ? "No courses available under this department"
+              : "-- Select Your Course / Branch --"}
+          </option>
+          {courses.map((crs) => (
+            <option key={crs.id} value={crs.id}>
+              {crs.name}
+            </option>
+          ))}
+        </select>
+        {selectedDeptId && !loadingCourses && courses.length === 0 && (
+          <p className="mt-1 text-xs text-amber-600 italic">
+            No courses/branches configured under this department yet.
+          </p>
+        )}
       </div>
 
-      {/* Submit Button */}
-      <div className="pt-2">
+      {/* ── Field 4: Dropdown 3 (Semester) ── */}
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label htmlFor="semester" className="block text-sm font-semibold text-gray-800">
+            3. Current Semester <span className="text-red-500">*</span>
+          </label>
+          {loadingSemesters && (
+            <span className="text-xs text-indigo-600 flex items-center gap-1 font-medium">
+              <span className="h-3 w-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+              Loading semesters...
+            </span>
+          )}
+        </div>
+        <select
+          id="semester"
+          value={selectedSemesterId}
+          onChange={(e) => setSelectedSemesterId(e.target.value)}
+          disabled={!selectedCourseId || loadingSemesters || isPending}
+          className={`w-full rounded-lg border px-3.5 py-2.5 text-sm transition-all ${
+            !selectedCourseId
+              ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+              : "bg-white text-gray-900 border-gray-300 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          }`}
+        >
+          <option value="">
+            {!selectedCourseId
+              ? "← Select a Branch / Course first"
+              : loadingSemesters
+              ? "Fetching semesters..."
+              : semesters.length === 0
+              ? "No semesters configured for this course"
+              : "-- Select Your Current Semester --"}
+          </option>
+          {semesters.map((sem) => (
+            <option key={sem.id} value={sem.id}>
+              {sem.name}
+            </option>
+          ))}
+        </select>
+        {selectedCourseId && !loadingSemesters && semesters.length === 0 && (
+          <p className="mt-1 text-xs text-amber-600 italic">
+            No semesters configured for this course yet.
+          </p>
+        )}
+      </div>
+
+      {/* ── Field 5: Dropdown 4 (Section / Batch) ── */}
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label htmlFor="section" className="block text-sm font-semibold text-gray-800">
+            4. Section / Batch{" "}
+            <span className="text-gray-400 font-normal">
+              {sections.length > 0 ? "(Select your batch)" : "(Optional)"}
+            </span>
+          </label>
+          {loadingSections && (
+            <span className="text-xs text-indigo-600 flex items-center gap-1 font-medium">
+              <span className="h-3 w-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+              Loading sections...
+            </span>
+          )}
+        </div>
+        <select
+          id="section"
+          value={selectedSectionId}
+          onChange={(e) => setSelectedSectionId(e.target.value)}
+          disabled={!selectedSemesterId || loadingSections || isPending}
+          className={`w-full rounded-lg border px-3.5 py-2.5 text-sm transition-all ${
+            !selectedSemesterId
+              ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+              : "bg-white text-gray-900 border-gray-300 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          }`}
+        >
+          <option value="">
+            {!selectedSemesterId
+              ? "← Select a Semester first"
+              : loadingSections
+              ? "Fetching sections..."
+              : sections.length === 0
+              ? "General Section / None assigned"
+              : "-- Select Section / Batch --"}
+          </option>
+          {sections.map((sec) => (
+            <option key={sec.id} value={sec.id}>
+              Section {sec.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* ── Submit Button ── */}
+      <div className="pt-3">
         <button
           type="submit"
-          disabled={isPending}
-          className="w-full flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-150"
+          disabled={isPending || !selectedDeptId || !selectedCourseId || !selectedSemesterId || !rollNumber.trim()}
+          className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150"
         >
           {isPending ? (
             <>
-              <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
+              <svg className="h-4 w-4 animate-spin text-white" viewBox="0 0 24 24" fill="none">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
               </svg>
-              <span>Linking your profile...</span>
+              <span>Verifying and Linking Profile...</span>
             </>
           ) : (
             <>
@@ -249,4 +441,3 @@ export default function OnboardingForm({
     </form>
   );
 }
-

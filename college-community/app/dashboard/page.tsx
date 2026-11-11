@@ -1,5 +1,5 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { UserButton } from "@clerk/nextjs";
+import StudentProfileDropdown from "@/components/student/StudentProfileDropdown";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getStudentDashboardData } from "@/app/actions/dashboard";
@@ -89,6 +89,18 @@ export default async function StudentDashboardPage() {
               >
                 Lost &amp; Found
               </Link>
+              <Link
+                href="/dashboard/clubs"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Clubs
+              </Link>
+              <Link
+                href="/dashboard/chat"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
+              >
+                Chat
+              </Link>
             </nav>
           </div>
 
@@ -97,7 +109,12 @@ export default async function StudentDashboardPage() {
               <span className="text-sm font-semibold text-gray-800">{displayName}</span>
               <span className="text-xs text-gray-500 font-mono">{student.rollNumber}</span>
             </div>
-            <UserButton />
+            <StudentProfileDropdown
+              name={displayName}
+              email={student.email}
+              avatar={user?.imageUrl || student.avatar}
+              rollNumber={student.rollNumber}
+            />
           </div>
         </div>
       </header>
