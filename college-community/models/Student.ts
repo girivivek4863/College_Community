@@ -19,6 +19,17 @@ export interface IStudent extends Document {
   sectionId?: Types.ObjectId;
   isOnboarded: boolean;
   role: "student";
+  // Expanded Profile Fields
+  isVerified: boolean;
+  idCardUrl?: string;
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  studentId?: string;
+  universityRollNo?: string;
+  classRollNo?: string;
+  personalEmail?: string;
+  officialEmail?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -106,6 +117,47 @@ const studentSchema = new Schema<IStudent>(
       type: String,
       default: "student",
       enum: ["student"],
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    idCardUrl: {
+      type: String,
+      trim: true,
+    },
+    dob: {
+      type: String,
+      trim: true,
+    },
+    gender: {
+      type: String,
+      trim: true,
+    },
+    bloodGroup: {
+      type: String,
+      trim: true,
+    },
+    studentId: {
+      type: String,
+      trim: true,
+    },
+    universityRollNo: {
+      type: String,
+      trim: true,
+    },
+    classRollNo: {
+      type: String,
+      trim: true,
+    },
+    personalEmail: {
+      type: String,
+      trim: true,
+    },
+    officialEmail: {
+      type: String,
+      trim: true,
     },
   },
   {

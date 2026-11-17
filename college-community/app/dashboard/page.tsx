@@ -1,19 +1,18 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
-import StudentProfileDropdown from "@/components/student/StudentProfileDropdown";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getStudentDashboardData } from "@/app/actions/dashboard";
-import { getActiveBanners, getStudentAnnouncements } from "@/app/actions/announcements";
+import { getStudentAnnouncements } from "@/app/actions/announcements";
 import { getStudentResourceCounts } from "@/app/actions/student-resources";
 import { getStudentTodayTimetable } from "@/app/actions/student-timetable";
-import BannerCarousel from "@/components/student/BannerCarousel";
 import AnnouncementsWidget from "@/components/student/AnnouncementsWidget";
 import QuickActionsWidget from "@/components/student/QuickActionsWidget";
 import TodayTimetableWidget from "@/components/student/TodayTimetableWidget";
+import DashboardHeader from "@/components/dashboard/DashboardHeader";
 
 export const metadata = {
-  title: "Student Dashboard — College Community",
-  description: "Your personalized college campus, announcements, and academic overview.",
+  title: "Student Dashboard — GEHU Bhimtal College Community",
+  description: "Your personalized campus portal with academic overview and announcements.",
 };
 
 export default async function StudentDashboardPage() {
@@ -31,11 +30,10 @@ export default async function StudentDashboardPage() {
     redirect("/onboarding");
   }
 
-  const { student, department, courses, currentSemesterNumber, sections, classmates } = data;
+  const { student, sections } = data;
 
-  // 2. Fetch banners, announcements, academic resource counts, and timetable concurrently
-  const [banners, announcements, resourceCounts, timetableData] = await Promise.all([
-    getActiveBanners(),
+  // 2. Fetch announcements, academic resource counts, and timetable concurrently
+  const [announcements, resourceCounts, timetableData] = await Promise.all([
     getStudentAnnouncements(student.branch),
     getStudentResourceCounts(student.branch, student.yearOrSemester),
     getStudentTodayTimetable({
@@ -47,403 +45,143 @@ export default async function StudentDashboardPage() {
 
   const user = await currentUser();
   const displayName = student.name || user?.firstName || "Student";
+  const displayAvatar = user?.imageUrl || student.avatar || "";
+  const displayRoll = (student as any).universityRollNo || student.rollNumber || "Not Assigned";
+  const initials = displayName
+    .split(" ")
+    .map((n: string) => n[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "S";
 
   return (
-    <div className="min-h-screen bg-gray-50/70 text-gray-900">
-      {/* ── Top Navigation Bar ── */}
-      <header className="sticky top-0 z-30 border-b border-gray-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold shadow-md shadow-indigo-600/20">
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21" />
-                </svg>
-              </div>
-              <div>
-                <span className="font-bold text-gray-900 tracking-tight text-base sm:text-lg">
-                  College<span className="text-indigo-600">Community</span>
-                </span>
-                <span className="hidden sm:inline-block ml-2.5 text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100">
-                  Student Portal
-                </span>
-              </div>
-            </div>
-
-            <nav className="hidden lg:flex items-center gap-1 pl-4 border-l border-gray-200">
-              <Link
-                href="/dashboard"
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-indigo-700 bg-indigo-50 border border-indigo-100 transition"
-              >
-                Dashboard
-              </Link>
-              <Link
-                href="/dashboard/resources"
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
-              >
-                Academic Resources
-              </Link>
-              <Link
-                href="/dashboard/lost-and-found"
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
-              >
-                Lost &amp; Found
-              </Link>
-              <Link
-                href="/dashboard/clubs"
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
-              >
-                Clubs
-              </Link>
-              <Link
-                href="/dashboard/chat"
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-gray-100 transition"
-              >
-                Chat
-              </Link>
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="hidden sm:flex flex-col text-right">
-              <span className="text-sm font-semibold text-gray-800">{displayName}</span>
-              <span className="text-xs text-gray-500 font-mono">{student.rollNumber}</span>
-            </div>
-            <StudentProfileDropdown
-              name={displayName}
-              email={student.email}
-              avatar={user?.imageUrl || student.avatar}
-              rollNumber={student.rollNumber}
-            />
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-gray-100 text-gray-900">
+      {/* ── Top Navigation Header ── */}
+      <DashboardHeader
+        displayName={displayName}
+        rollNumber={displayRoll}
+        email={student.email}
+        avatar={displayAvatar}
+      />
 
       {/* ── Main Container ── */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-        {/* ── 1. Top-Level Hero Banner Carousel ── */}
-        <BannerCarousel banners={banners} />
 
-        {/* ── 2. Welcome Banner & Student Digital Identity Badge ── */}
-        <div className="rounded-2xl bg-gradient-to-r from-indigo-800 via-indigo-700 to-blue-700 p-6 sm:p-8 text-white shadow-xl shadow-indigo-800/15 relative overflow-hidden">
-          <div className="absolute right-0 top-0 translate-x-12 -translate-y-8 opacity-10 pointer-events-none">
-            <svg width="400" height="400" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3z" />
-            </svg>
-          </div>
+        {/* ── 1. Student Identity Card (Glassmorphism & Filtered Content) ── */}
+        <section>
+          <div className="rounded-3xl bg-black/85 backdrop-blur-xl border border-neutral-800 p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden">
+            {/* Subtle University Red Ambient Glow */}
+            <div className="absolute -top-24 -right-24 w-80 h-80 bg-[#c01026]/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-white/[0.03] rounded-full blur-2xl pointer-events-none" />
 
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-medium text-indigo-100 mb-3 border border-white/10">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                Academic Profile Verified
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                Welcome back, {displayName}!
-              </h1>
-              <p className="mt-2 text-sm sm:text-base text-indigo-100/90 leading-relaxed">
-                Here is your academic overview matched with college records for{" "}
-                <span className="font-semibold text-white">{student.branch}</span>,{" "}
-                <span className="font-semibold text-white">{student.yearOrSemester}</span>.
-              </p>
-            </div>
-
-            {/* Digital ID Badge */}
-            <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-5 min-w-[280px] sm:min-w-[320px] shadow-inner">
-              <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                <span className="text-xs font-bold uppercase tracking-wider text-indigo-200">
-                  Student Identity Card
-                </span>
-                <span className="text-[10px] font-mono bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-1.5 py-0.5 rounded">
-                  ACTIVE
-                </span>
-              </div>
-              <div className="mt-3 space-y-2 text-sm">
-                <div className="flex justify-between items-center">
-                  <span className="text-indigo-200 text-xs">Roll Number</span>
-                  <span className="font-mono font-bold tracking-wider text-white">{student.rollNumber}</span>
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                {/* Circular Student Profile Picture */}
+                <div className="relative shrink-0">
+                  {displayAvatar ? (
+                    <img
+                      src={displayAvatar}
+                      alt={displayName}
+                      className="h-20 w-20 sm:h-24 sm:w-24 rounded-full object-cover ring-4 ring-neutral-800 shadow-xl border border-white/10"
+                    />
+                  ) : (
+                    <div className="h-20 w-20 sm:h-24 sm:w-24 rounded-full bg-gradient-to-tr from-neutral-900 via-neutral-800 to-[#c01026] text-white font-extrabold text-2xl sm:text-3xl flex items-center justify-center ring-4 ring-neutral-800 shadow-xl border border-white/10">
+                      {initials}
+                    </div>
+                  )}
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-indigo-200 text-xs">Department</span>
-                  <span className="font-medium text-white truncate max-w-[180px] text-right" title={student.branch}>
-                    {student.branch}
-                  </span>
+
+                {/* Identity Info */}
+                <div className="space-y-2">
+                  {/* Verification Status Pill (Unverified + Warning/Grey + 'i' icon) */}
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-neutral-800/90 text-amber-300 border border-amber-400/30 shadow-xs">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                      <span>Unverified</span>
+                      <span className="text-neutral-400 font-normal">· Pending Admin Review</span>
+                      <svg className="w-3.5 h-3.5 text-amber-400/90 ml-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                      </svg>
+                    </span>
+                  </div>
+
+                  {/* Prominent Full Name Heading */}
+                  <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white">
+                    {displayName}
+                  </h1>
+
+                  {/* Filtered Critical Details: University Roll No, Department & Branch, Current Semester */}
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
+                    {/* University Roll No */}
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs">
+                      <span className="text-neutral-400 font-medium">Roll No:</span>
+                      <span className="font-mono font-bold text-white tracking-wider">{displayRoll}</span>
+                    </div>
+
+                    {/* Department & Branch */}
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs">
+                      <span className="text-neutral-400 font-medium">Branch:</span>
+                      <span className="font-semibold text-white truncate max-w-[200px] sm:max-w-xs" title={student.branch}>
+                        {student.branch}
+                      </span>
+                    </div>
+
+                    {/* Current Semester */}
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs">
+                      <span className="text-neutral-400 font-medium">Semester:</span>
+                      <span className="font-semibold text-[#c01026] bg-[#c01026]/10 px-2 py-0.5 rounded border border-[#c01026]/20">
+                        {student.yearOrSemester}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-indigo-200 text-xs">Term / Cohort</span>
-                  <span className="font-medium text-white">{student.yearOrSemester}</span>
-                </div>
+              </div>
+
+              {/* View Full Profile Action */}
+              <div className="flex items-center md:items-end flex-col gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-neutral-800 shrink-0">
+                <Link
+                  href="/dashboard/profile"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white text-xs font-bold shadow-md shadow-red-950/40 transition-all duration-150 self-start md:self-auto"
+                >
+                  <span>View Full Profile</span>
+                  <span>&rarr;</span>
+                </Link>
+                <span className="text-[11px] text-neutral-500 font-mono">GEHU Bhimtal Campus</span>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* ── 3. Aggregated Academic KPI Stats Grid (4 Cards) ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-          {/* Card 1: Department Info */}
-          <div className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-sm hover:shadow-md transition">
-            <div className="inline-flex rounded-lg p-2.5 bg-indigo-50 text-indigo-600 mb-3">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008z" />
-              </svg>
-            </div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Department</p>
-            <p className="mt-1 text-lg font-bold text-gray-900 truncate" title={department?.name || student.branch}>
-              {department ? department.name : student.branch}
-            </p>
-            <p className="mt-1 text-xs text-emerald-600 font-medium">
-              {department ? "Linked to College Schema" : "Registered Branch"}
-            </p>
-          </div>
-
-          {/* Card 2: Curriculum Courses */}
-          <div className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-sm hover:shadow-md transition">
-            <div className="inline-flex rounded-lg p-2.5 bg-blue-50 text-blue-600 mb-3">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
-              </svg>
-            </div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Branch Courses</p>
-            <p className="mt-1 text-lg font-bold text-gray-900">
-              {courses.length} {courses.length === 1 ? "Program" : "Programs"}
-            </p>
-            <p className="mt-1 text-xs text-gray-500">Available under Department</p>
-          </div>
-
-          {/* Card 3: Semester & Sections */}
-          <div className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-sm hover:shadow-md transition">
-            <div className="inline-flex rounded-lg p-2.5 bg-violet-50 text-violet-600 mb-3">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5m-9-6h.008v.008H12v-.008zM12 15h.008v.008H12V15zm0 2.25h.008v.008H12v-.008zM9.75 15h.008v.008H9.75V15zm0 2.25h.008v.008H9.75v-.008zM7.5 15h.008v.008H7.5V15zm0 2.25h.008v.008H7.5v-.008zm6.75-4.5h.008v.008h-.008v-.008zm0 2.25h.008v.008h-.008V15zm0 2.25h.008v.008h-.008v-.008zm2.25-4.5h.008v.008H16.5v-.008zm0 2.25h.008v.008H16.5V15z" />
-              </svg>
-            </div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Semester Term</p>
-            <p className="mt-1 text-lg font-bold text-gray-900">
-              Semester {currentSemesterNumber}
-            </p>
-            <p className="mt-1 text-xs text-gray-500">
-              {sections.length} {sections.length === 1 ? "Section" : "Sections"} Active
-            </p>
-          </div>
-
-          {/* Card 4: Cohort Community */}
-          <div className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-sm hover:shadow-md transition">
-            <div className="inline-flex rounded-lg p-2.5 bg-emerald-50 text-emerald-600 mb-3">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
-              </svg>
-            </div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Batch Cohort</p>
-            <p className="mt-1 text-lg font-bold text-gray-900">
-              {classmates.totalCount} {classmates.totalCount === 1 ? "Student" : "Students"}
-            </p>
-            <p className="mt-1 text-xs text-gray-500">Enrolled in this cohort</p>
-          </div>
-        </div>
-
-        {/* ── 4. Main Two-Column Grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* ── Left / Center Column (2 cols) ── */}
-          <div className="lg:col-span-2 space-y-8">
-            {/* Widget 1: Today's Daily Timetable (Stage 11) */}
+        {/* ── 2. Bento Grid: Daily Class Planner + Important Announcements ── */}
+        <section className="grid grid-cols-1 xl:grid-cols-5 gap-6">
+          {/* Daily Class Planner — wider on desktop (3/5 columns) */}
+          <div className="xl:col-span-3">
             <TodayTimetableWidget
               initialData={timetableData}
               branch={student.branch}
               yearOrSemester={student.yearOrSemester}
               sectionName={sections[0]?.name}
             />
+          </div>
 
-            {/* Widget 2: Important Announcements */}
+          {/* Important Announcements — narrower on desktop (2/5 columns) */}
+          <div className="xl:col-span-2">
             <AnnouncementsWidget
               announcements={announcements}
               cohortName={student.branch}
             />
-
-            {/* Widget 3: Stage 10 Academic Resources Quick Actions (2x2 Grid) */}
-            <QuickActionsWidget
-              counts={resourceCounts}
-              cohortName={student.branch}
-            />
-
-            {/* Widget 4: Department Curriculum & Programs */}
-            <div className="rounded-2xl border border-gray-200/90 bg-white p-6 sm:p-7 shadow-sm">
-              <div className="flex items-center justify-between mb-5">
-                <div>
-                  <h2 className="text-lg font-bold text-gray-900">Academic Curriculum & Programs</h2>
-                  <p className="text-sm text-gray-500">
-                    Courses offered under {department ? department.name : student.branch}
-                  </p>
-                </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
-                  {courses.length} Active
-                </span>
-              </div>
-
-              {courses.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {courses.map((course) => (
-                    <div
-                      key={course.id}
-                      className="rounded-xl border border-gray-100 bg-gray-50/70 p-4 hover:border-indigo-200 hover:bg-indigo-50/30 transition group"
-                    >
-                      <div className="flex items-start justify-between">
-                        <span className="h-8 w-8 rounded-lg bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-xs group-hover:bg-indigo-600 group-hover:text-white transition">
-                          {course.name.substring(0, 2).toUpperCase()}
-                        </span>
-                        <span className="text-[11px] font-medium text-gray-400 font-mono">
-                          ID: {course.id.slice(-6)}
-                        </span>
-                      </div>
-                      <h3 className="mt-3 font-semibold text-gray-900 text-sm group-hover:text-indigo-600 transition">
-                        {course.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-gray-500">
-                        Semester {currentSemesterNumber} curriculum syllabus active
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center bg-gray-50/50">
-                  <svg className="mx-auto h-8 w-8 text-gray-400 mb-2" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
-                  </svg>
-                  <p className="text-sm font-semibold text-gray-700">No official courses listed yet</p>
-                  <p className="mt-1 text-xs text-gray-500 max-w-sm mx-auto">
-                    The department administration is in the process of mapping courses for {student.branch}.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Widget 4: Active Sections for Current Semester */}
-            <div className="rounded-2xl border border-gray-200/90 bg-white p-6 sm:p-7 shadow-sm">
-              <div className="flex items-center justify-between mb-5">
-                <div>
-                  <h2 className="text-lg font-bold text-gray-900">Current Semester Classes & Sections</h2>
-                  <p className="text-sm text-gray-500">
-                    Allocated classroom groups for Semester {currentSemesterNumber}
-                  </p>
-                </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-100">
-                  Term {currentSemesterNumber}
-                </span>
-              </div>
-
-              {sections.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {sections.map((sec) => (
-                    <div
-                      key={sec.id}
-                      className="rounded-xl border border-gray-200/80 bg-white p-4 shadow-sm flex items-center gap-3 hover:border-violet-300 transition"
-                    >
-                      <div className="h-10 w-10 rounded-xl bg-violet-100 text-violet-700 font-extrabold flex items-center justify-center text-sm shrink-0">
-                        {sec.name}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-gray-900 text-sm">Section {sec.name}</p>
-                        <p className="text-xs text-gray-500 truncate">
-                          {sec.courseName || `Semester ${currentSemesterNumber}`}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-gray-200 p-6 text-center bg-gray-50/50">
-                  <p className="text-sm font-medium text-gray-700">
-                    Sections for Semester {currentSemesterNumber} are being scheduled
-                  </p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    Your section batch allocation will appear here once finalized by the registrar.
-                  </p>
-                </div>
-              )}
-            </div>
           </div>
+        </section>
 
-          {/* ── Right Column: Peers & Classmate Community ── */}
-          <div className="space-y-8">
-            {/* Classmate Cohort Card */}
-            <div className="rounded-2xl border border-gray-200/90 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-                <div>
-                  <h3 className="font-bold text-gray-900 text-base">Your Cohort Classmates</h3>
-                  <p className="text-xs text-gray-500">{student.branch}</p>
-                </div>
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">
-                  {classmates.totalCount} Enrolled
-                </span>
-              </div>
+        {/* ── 3. Academic Resources Hub (Full-width) ── */}
+        <section>
+          <QuickActionsWidget
+            counts={resourceCounts}
+            cohortName={student.branch}
+          />
+        </section>
 
-              <div className="mt-4 space-y-3">
-                {classmates.recent.length > 0 ? (
-                  classmates.recent.map((peer) => (
-                    <div
-                      key={peer.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 transition border border-transparent hover:border-gray-100"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {peer.avatar ? (
-                          <img
-                            src={peer.avatar}
-                            alt={peer.name}
-                            className="h-9 w-9 rounded-full object-cover shrink-0 border border-gray-200"
-                          />
-                        ) : (
-                          <div className="h-9 w-9 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-xs shrink-0">
-                            {peer.name.charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-gray-900 truncate">{peer.name}</p>
-                          <p className="text-xs text-gray-500 font-mono">{peer.rollNumber || "Student"}</p>
-                        </div>
-                      </div>
-                      <span className="text-[11px] text-gray-400 font-medium">Batchmate</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="py-6 text-center text-xs text-gray-500">
-                    <p className="font-semibold text-gray-700 text-sm">You are the pioneer!</p>
-                    <p className="mt-1">
-                      As fellow students from {student.branch} complete onboarding, they will appear in your peer circle.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {classmates.totalCount > 6 && (
-                <div className="mt-4 pt-3 border-t border-gray-100 text-center">
-                  <span className="text-xs font-semibold text-indigo-600">
-                    +{classmates.totalCount - 6} more students in your batch
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Academic Support Card */}
-            <div className="rounded-2xl border border-gray-200/90 bg-gradient-to-br from-indigo-50/50 to-white p-6 shadow-sm">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
-                  i
-                </div>
-                <h3 className="font-bold text-gray-900 text-sm">Need Help with Classes?</h3>
-              </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                If your branch or semester was misconfigured during initial onboarding, you can contact the department coordinator or update your academic profile.
-              </p>
-              <div className="mt-4">
-                <Link
-                  href="/onboarding"
-                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline inline-flex items-center gap-1"
-                >
-                  Edit Profile Details &rarr;
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
       </main>
     </div>
   );

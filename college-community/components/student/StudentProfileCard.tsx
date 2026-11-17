@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef } from "react";
+import Image from "next/image";
 import { StudentProfileData, updateStudentProfile } from "@/app/actions/student-profile";
 import { getPublicSections } from "@/app/actions/academic-structure";
 
@@ -13,8 +14,31 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
   const [isEditing, setIsEditing] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  // Form states
+  // Avatar and ID Card states
+  const [avatarPreview, setAvatarPreview] = useState<string>(initialProfile.avatar || "");
+  const [idCardPreview, setIdCardPreview] = useState<string>(initialProfile.idCardUrl || "");
+  const [isViewingIdCard, setIsViewingIdCard] = useState(false);
+
+  // Form states - Contact Info
   const [mobileNumber, setMobileNumber] = useState(initialProfile.mobileNumber || "");
+  const [personalEmail, setPersonalEmail] = useState(initialProfile.personalEmail || "");
+  const [officialEmail, setOfficialEmail] = useState(
+    initialProfile.officialEmail || initialProfile.email || ""
+  );
+
+  // Form states - Personal Info
+  const [dob, setDob] = useState(initialProfile.dob || "");
+  const [gender, setGender] = useState(initialProfile.gender || "");
+  const [bloodGroup, setBloodGroup] = useState(initialProfile.bloodGroup || "");
+  const [studentId, setStudentId] = useState(
+    initialProfile.studentId || initialProfile.rollNumber || ""
+  );
+  const [universityRollNo, setUniversityRollNo] = useState(
+    initialProfile.universityRollNo || initialProfile.rollNumber || ""
+  );
+  const [classRollNo, setClassRollNo] = useState(initialProfile.classRollNo || "");
+
+  // Form states - Academic Progression
   const [selectedSemesterId, setSelectedSemesterId] = useState(
     initialProfile.semester?.id || ""
   );
@@ -24,9 +48,14 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
   const [sectionsList, setSectionsList] = useState(initialProfile.availableSections || []);
   const [loadingSections, setLoadingSections] = useState(false);
 
+  // Feedback banner
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(
     null
   );
+
+  // Hidden file input refs
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const idCardInputRef = useRef<HTMLInputElement>(null);
 
   const initials = profile.name
     .split(" ")
@@ -35,6 +64,52 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     .slice(0, 2)
     .join("")
     .toUpperCase() || "S";
+
+  // Handle avatar image selection
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setFeedback({ type: "error", message: "Please select a valid image file (PNG, JPG, WebP)." });
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setFeedback({ type: "error", message: "Profile photo size must be less than 2MB." });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result as string;
+      setAvatarPreview(base64);
+      setFeedback({ type: "success", message: "Profile image selected. Click 'Save Changes' to apply." });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Handle University ID Card file selection
+  const handleIdCardChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 3 * 1024 * 1024) {
+      setFeedback({ type: "error", message: "ID card document size must be less than 3MB." });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result as string;
+      setIdCardPreview(base64);
+      setFeedback({
+        type: "success",
+        message: "University ID card attached. This document will be saved in your profile for administrator verification.",
+      });
+    };
+    reader.readAsDataURL(file);
+  };
 
   // When semester changes during edit, dynamically load sections for that semester
   const handleSemesterChange = async (semId: string) => {
@@ -55,13 +130,23 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setFeedback(null);
 
     startTransition(async () => {
       const res = await updateStudentProfile({
         mobileNumber: mobileNumber.trim(),
+        personalEmail: personalEmail.trim(),
+        officialEmail: officialEmail.trim(),
+        dob: dob.trim(),
+        gender: gender.trim(),
+        bloodGroup: bloodGroup.trim(),
+        studentId: studentId.trim(),
+        universityRollNo: universityRollNo.trim(),
+        classRollNo: classRollNo.trim(),
+        avatar: avatarPreview || undefined,
+        idCardUrl: idCardPreview || undefined,
         semesterId: selectedSemesterId || undefined,
         sectionId: selectedSectionId || undefined,
       });
@@ -76,7 +161,18 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
         setProfile((prev) => ({
           ...prev,
+          avatar: avatarPreview || prev.avatar,
+          idCardUrl: idCardPreview || prev.idCardUrl,
           mobileNumber: mobileNumber.trim(),
+          personalEmail: personalEmail.trim(),
+          officialEmail: officialEmail.trim(),
+          dob: dob.trim(),
+          gender: gender.trim(),
+          bloodGroup: bloodGroup.trim(),
+          studentId: studentId.trim(),
+          universityRollNo: universityRollNo.trim(),
+          rollNumber: universityRollNo.trim() || prev.rollNumber,
+          classRollNo: classRollNo.trim(),
           semester: updatedSem ? { id: updatedSem.id, name: updatedSem.name } : prev.semester,
           section: updatedSec ? { id: updatedSec.id, name: updatedSec.name } : prev.section,
         }));
@@ -86,19 +182,38 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     });
   };
 
+  const cancelEdit = () => {
+    setIsEditing(false);
+    // Reset to last saved profile values
+    setAvatarPreview(profile.avatar || "");
+    setIdCardPreview(profile.idCardUrl || "");
+    setMobileNumber(profile.mobileNumber || "");
+    setPersonalEmail(profile.personalEmail || "");
+    setOfficialEmail(profile.officialEmail || profile.email || "");
+    setDob(profile.dob || "");
+    setGender(profile.gender || "");
+    setBloodGroup(profile.bloodGroup || "");
+    setStudentId(profile.studentId || profile.rollNumber || "");
+    setUniversityRollNo(profile.universityRollNo || profile.rollNumber || "");
+    setClassRollNo(profile.classRollNo || "");
+    setSelectedSemesterId(profile.semester?.id || "");
+    setSelectedSectionId(profile.section?.id || "");
+    setFeedback(null);
+  };
+
   return (
     <div className="space-y-6">
-      {/* Feedback Banner */}
+      {/* ── Feedback Banner ── */}
       {feedback && (
         <div
           role="alert"
-          className={`p-4 rounded-xl text-sm font-medium flex items-center justify-between border ${
+          className={`p-4 rounded-xl text-sm font-medium flex items-center justify-between border transition-all duration-200 ${
             feedback.type === "success"
               ? "bg-emerald-50 border-emerald-200 text-emerald-800"
               : "bg-red-50 border-red-200 text-red-800"
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {feedback.type === "success" ? (
               <svg className="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -111,82 +226,261 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
             <span>{feedback.message}</span>
           </div>
           <button
+            type="button"
             onClick={() => setFeedback(null)}
-            className="text-xs underline hover:opacity-75"
+            className="text-xs underline hover:opacity-75 font-semibold ml-4"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* ── Top Header Hero Card ── */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-          {/* Avatar */}
-          {profile.avatar ? (
-            <img
-              src={profile.avatar}
-              alt={profile.name}
-              className="h-24 w-24 rounded-2xl object-cover ring-4 ring-indigo-50 shadow-md shrink-0"
-            />
-          ) : (
-            <div className="h-24 w-24 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white font-extrabold text-2xl flex items-center justify-center ring-4 ring-indigo-50 shadow-md shrink-0">
-              {initials}
-            </div>
-          )}
+      {/* ── Hidden File Inputs for Avatar & ID Card ── */}
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleAvatarChange}
+      />
+      <input
+        ref={idCardInputRef}
+        type="file"
+        accept="image/*,.pdf"
+        className="hidden"
+        onChange={handleIdCardChange}
+      />
 
-          {/* Core Identity Info */}
-          <div className="flex-1 text-center sm:text-left space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* ── 1. Top Header Section (Profile Header) ── */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-8 shadow-sm">
+        <div className="flex flex-col lg:flex-row items-center lg:items-start justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left w-full lg:w-auto">
+            
+            {/* Profile Avatar with Change Image Overlay */}
+            <div className="relative group shrink-0">
+              <div className="relative h-28 w-28 rounded-2xl overflow-hidden ring-4 ring-red-50 shadow-md bg-gray-100">
+                {avatarPreview ? (
+                  <img
+                    src={avatarPreview}
+                    alt={profile.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="h-full w-full bg-gradient-to-tr from-neutral-900 via-neutral-800 to-[#c01026] text-white font-extrabold text-3xl flex items-center justify-center">
+                    {initials}
+                  </div>
+                )}
+
+                {/* Change Profile Image Overlay */}
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="absolute inset-0 bg-black/60 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer focus:opacity-100 focus:outline-none"
+                  title="Change Profile Image"
+                >
+                  <svg className="w-6 h-6 mb-1 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                  </svg>
+                  <span className="text-[11px] font-semibold text-white px-2">Change Photo</span>
+                </button>
+              </div>
+
+              {/* Mobile quick button indicator */}
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                className="sm:hidden absolute -bottom-1.5 -right-1.5 h-8 w-8 rounded-full bg-[#c01026] text-white flex items-center justify-center shadow-md border-2 border-white"
+                title="Change Photo"
+                aria-label="Change Photo"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Core Identity Info */}
+            <div className="space-y-2 flex-1">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-gray-900">
                   {profile.name}
                 </h1>
-                <p className="text-xs text-gray-500 mt-0.5">{profile.email}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{profile.officialEmail || profile.email}</p>
               </div>
 
-              {!isEditing ? (
+              {/* Status & Identity Badges */}
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                {/* Roll Number Badge */}
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold bg-neutral-100 text-neutral-800 border border-neutral-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#c01026]" />
+                  Roll: {profile.universityRollNo || profile.rollNumber || "Pending"}
+                </span>
+
+                {/* Verification Status Badge (Strictly read-only for students) */}
+                {profile.isVerified ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                    Verified Student
+                  </span>
+                ) : (
+                  <div className="relative group inline-flex items-center">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 cursor-help">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                      Unverified
+                      <svg className="w-3.5 h-3.5 text-amber-500 ml-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                      </svg>
+                    </span>
+
+                    {/* Tooltip on Hover */}
+                    <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block z-30 w-72 p-2.5 bg-gray-900 text-white text-[11px] rounded-xl shadow-xl leading-relaxed">
+                      Only an admin can verify your account after reviewing your uploaded ID card.
+                      <div className="absolute top-full left-6 -mt-1 border-4 border-transparent border-t-gray-900" />
+                    </div>
+                  </div>
+                )}
+
+                {/* Mobile Badge */}
+                {profile.mobileNumber && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-mono text-gray-600 bg-gray-100">
+                    📱 {profile.mobileNumber}
+                  </span>
+                )}
+              </div>
+
+              {/* Note on Verification */}
+              {!profile.isVerified && (
+                <p className="text-[11px] text-amber-700/90 font-medium pt-0.5">
+                  ⚠️ Note: Only an admin can verify your account after reviewing your uploaded ID card.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Action Area: Edit Profile button & ID Card Upload Area */}
+          <div className="flex flex-col sm:flex-row lg:flex-col items-center lg:items-end gap-3 w-full lg:w-auto shrink-0">
+            {!isEditing ? (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-semibold text-xs shadow-sm shadow-red-950/20 transition"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+                </svg>
+                <span>Edit Profile</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
-                  onClick={() => setIsEditing(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs transition border border-indigo-200/80 self-center sm:self-auto"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-                  </svg>
-                  <span>Edit Profile</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition self-center sm:self-auto"
+                  onClick={cancelEdit}
+                  disabled={isPending}
+                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition"
                 >
                   Cancel
                 </button>
-              )}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => handleSave()}
+                  disabled={isPending}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-bold text-xs shadow-md shadow-red-950/20 transition disabled:opacity-50"
+                >
+                  {isPending && <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            )}
 
-            {/* Badges */}
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
-                Roll: {profile.rollNumber}
-              </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                Verified Student
-              </span>
-              {profile.mobileNumber && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-mono text-gray-600 bg-gray-100">
-                  📱 {profile.mobileNumber}
+            {/* University ID Card Upload / Management Box */}
+            <div className="w-full sm:w-auto p-3.5 rounded-xl border border-gray-200 bg-gray-50/70 text-left space-y-2 min-w-[260px]">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                  <svg className="w-4 h-4 text-[#c01026]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
+                  </svg>
+                  University ID Card
                 </span>
-              )}
+                {idCardPreview ? (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                    ATTACHED
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-semibold text-gray-500 bg-gray-200/80 px-1.5 py-0.5 rounded">
+                    NOT UPLOADED
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[11px] text-gray-500 leading-normal">
+                Upload your ID card. This document will be saved in your profile for administrator verification.
+              </p>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => idCardInputRef.current?.click()}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-[#c01026] font-semibold text-xs border border-gray-300 shadow-xs transition"
+                >
+                  <svg className="w-3.5 h-3.5 text-[#c01026]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                  </svg>
+                  <span>{idCardPreview ? "Change ID Card" : "Upload ID Card"}</span>
+                </button>
+
+                {idCardPreview && (
+                  <button
+                    type="button"
+                    onClick={() => setIsViewingIdCard(true)}
+                    className="px-2.5 py-1.5 rounded-lg bg-gray-200/70 hover:bg-gray-300 text-gray-700 font-medium text-xs transition"
+                    title="View uploaded ID card"
+                  >
+                    View
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ── Academic Structure Hierarchy Grid ── */}
+      {/* ── ID Card Preview Modal ── */}
+      {isViewingIdCard && idCardPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="font-bold text-gray-900 text-base">Uploaded University ID Card</h3>
+              <button
+                type="button"
+                onClick={() => setIsViewingIdCard(false)}
+                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="max-h-[65vh] overflow-auto rounded-xl border border-gray-200 flex items-center justify-center bg-gray-50 p-2">
+              <img
+                src={idCardPreview}
+                alt="University ID Card"
+                className="max-h-full max-w-full object-contain rounded-lg shadow-xs"
+              />
+            </div>
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-xs text-gray-500">Document saved in your profile.</span>
+              <button
+                type="button"
+                onClick={() => setIsViewingIdCard(false)}
+                className="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-semibold hover:bg-gray-800 transition"
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 2. Academic Structure Hierarchy Grid (UNCHANGED SECTION) ── */}
       <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-7 shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
@@ -239,143 +533,353 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         </div>
       </div>
 
-      {/* ── Editable Fields Section ── */}
-      {isEditing ? (
-        <form onSubmit={handleSave} className="rounded-2xl border border-indigo-200 bg-white p-6 sm:p-7 shadow-sm space-y-6">
-          <div className="border-b border-gray-100 pb-3">
+      {/* ── 3. New "Personal Information" Section ── */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-7 shadow-sm space-y-4">
+        <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
+          <div>
             <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-              <span>✏️</span>
-              <span>Edit Profile & Progression</span>
+              <span>👤</span>
+              <span>Personal Information</span>
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Update your contact details or adjust your semester and section progression.
-            </p>
+            <p className="text-xs text-gray-500 mt-0.5">Demographic details and student identity numbers.</p>
           </div>
+          <span className="text-xs text-gray-400">Student Identity Records</span>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* Mobile Number */}
+        {isEditing ? (
+          /* Editable Inputs for Personal Info */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 pt-1">
+            {/* Date of Birth */}
             <div>
-              <label htmlFor="mobile" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                Mobile Number
+              <label htmlFor="dob" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                Date of Birth
               </label>
               <input
-                id="mobile"
-                type="tel"
-                placeholder="e.g. +91 9876543210"
-                value={mobileNumber}
-                onChange={(e) => setMobileNumber(e.target.value)}
-                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition font-mono"
+                id="dob"
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition"
               />
-              <p className="text-[11px] text-gray-400 mt-1">Used for emergency and campus notices.</p>
             </div>
 
-            {/* Readonly Roll Number */}
+            {/* Gender */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                University Roll Number
+              <label htmlFor="gender" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                Gender
+              </label>
+              <select
+                id="gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition"
+              >
+                <option value="">-- Select Gender --</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+
+            {/* Blood Group */}
+            <div>
+              <label htmlFor="bloodGroup" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                Blood Group
+              </label>
+              <select
+                id="bloodGroup"
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value)}
+                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition font-semibold"
+              >
+                <option value="">-- Select Blood Group --</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+              </select>
+            </div>
+
+            {/* Student ID (Filled during onboarding) */}
+            <div>
+              <label htmlFor="studentId" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                Student ID
               </label>
               <input
+                id="studentId"
                 type="text"
-                value={profile.rollNumber}
-                disabled
-                className="w-full rounded-xl border border-gray-200 bg-gray-100 px-3.5 py-2.5 text-sm font-mono text-gray-500 cursor-not-allowed"
+                placeholder="e.g. STU-2023-8942"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 font-mono focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition uppercase"
               />
-              <p className="text-[11px] text-gray-400 mt-1">Roll numbers can only be changed by an institutional admin.</p>
+              <p className="text-[11px] text-gray-400 mt-1">Student identifier registered during onboarding.</p>
             </div>
 
-            {/* Semester Progression */}
+            {/* University Roll No */}
             <div>
-              <label htmlFor="editSemester" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                Current Semester
+              <label htmlFor="universityRollNo" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                University Roll No
               </label>
-              <select
-                id="editSemester"
-                value={selectedSemesterId}
-                onChange={(e) => handleSemesterChange(e.target.value)}
-                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition"
-              >
-                <option value="">-- Keep Current Semester --</option>
-                {initialProfile.availableSemesters.map((sem) => (
-                  <option key={sem.id} value={sem.id}>
-                    {sem.name}
-                  </option>
-                ))}
-              </select>
+              <input
+                id="universityRollNo"
+                type="text"
+                placeholder="e.g. GEHU2300123"
+                value={universityRollNo}
+                onChange={(e) => setUniversityRollNo(e.target.value)}
+                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 font-mono font-bold focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition uppercase"
+              />
+              <p className="text-[11px] text-gray-400 mt-1">Main roll number mapped to college records.</p>
             </div>
 
-            {/* Section */}
+            {/* Class Roll No */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="editSection" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
-                  Section / Batch
-                </label>
-                {loadingSections && (
-                  <span className="text-[11px] text-indigo-600 font-medium">Loading sections...</span>
-                )}
-              </div>
-              <select
-                id="editSection"
-                value={selectedSectionId}
-                onChange={(e) => setSelectedSectionId(e.target.value)}
-                disabled={loadingSections}
-                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition disabled:bg-gray-100"
-              >
-                <option value="">-- Select Section --</option>
-                {sectionsList.map((sec) => (
-                  <option key={sec.id} value={sec.id}>
-                    Section {sec.name}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="classRollNo" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                Class Roll No
+              </label>
+              <input
+                id="classRollNo"
+                type="text"
+                placeholder="e.g. 42"
+                value={classRollNo}
+                onChange={(e) => setClassRollNo(e.target.value)}
+                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 font-mono focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition"
+              />
+              <p className="text-[11px] text-gray-400 mt-1">Classroom section roll number.</p>
             </div>
           </div>
+        ) : (
+          /* Read-Only Display for Personal Info */
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 text-xs pt-1">
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Date of Birth</dt>
+              <dd className="text-gray-900 font-semibold mt-1 text-sm">
+                {profile.dob ? (
+                  new Date(profile.dob).toLocaleDateString("en-US", {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  })
+                ) : (
+                  <span className="text-gray-400 font-normal italic">Not Provided</span>
+                )}
+              </dd>
+            </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition"
-              disabled={isPending}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition disabled:opacity-50 flex items-center gap-2"
-            >
-              {isPending && <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
-              <span>{isPending ? "Saving..." : "Save Changes"}</span>
-            </button>
-          </div>
-        </form>
-      ) : (
-        /* Read-Only Details Card */
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-7 shadow-sm space-y-4">
-          <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Gender</dt>
+              <dd className="text-gray-900 font-semibold mt-1 text-sm">
+                {profile.gender || <span className="text-gray-400 font-normal italic">Not Specified</span>}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Blood Group</dt>
+              <dd className="text-gray-900 font-bold mt-1 text-sm">
+                {profile.bloodGroup ? (
+                  <span className="inline-block px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                    {profile.bloodGroup}
+                  </span>
+                ) : (
+                  <span className="text-gray-400 font-normal italic">Not Specified</span>
+                )}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Student ID</dt>
+              <dd className="text-gray-900 font-mono font-bold mt-1 text-sm">
+                {profile.studentId || profile.rollNumber || (
+                  <span className="text-gray-400 font-normal italic">Not Assigned</span>
+                )}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">University Roll No</dt>
+              <dd className="text-[#c01026] font-mono font-bold mt-1 text-sm">
+                {profile.universityRollNo || profile.rollNumber || (
+                  <span className="text-gray-400 font-normal italic">Not Assigned</span>
+                )}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Class Roll No</dt>
+              <dd className="text-gray-900 font-mono font-semibold mt-1 text-sm">
+                {profile.classRollNo || <span className="text-gray-400 font-normal italic">Not Assigned</span>}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </div>
+
+      {/* ── 4. Updated "Contact & Student Profile Records" Section ── */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-7 shadow-sm space-y-4">
+        <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
+          <div>
             <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
               <span>📋</span>
               <span>Contact & Student Profile Records</span>
             </h2>
-            <span className="text-xs text-gray-400">Institutional Database</span>
+            <p className="text-xs text-gray-500 mt-0.5">Contact coordinates and official institutional records.</p>
           </div>
+          <span className="text-xs text-gray-400">Institutional Database</span>
+        </div>
 
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-xs">
-            <div>
-              <dt className="text-gray-400 font-medium">Registered Gmail / Email</dt>
-              <dd className="text-gray-900 font-semibold mt-0.5">{profile.email}</dd>
+        {isEditing ? (
+          /* Editable Inputs for Contact Records */
+          <div className="space-y-6 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              {/* Mobile Number */}
+              <div>
+                <label htmlFor="mobile" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Mobile Number
+                </label>
+                <input
+                  id="mobile"
+                  type="tel"
+                  placeholder="e.g. +91 9876543210"
+                  value={mobileNumber}
+                  onChange={(e) => setMobileNumber(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition font-mono"
+                />
+                <p className="text-[11px] text-gray-400 mt-1">Primary phone for campus alerts.</p>
+              </div>
+
+              {/* Personal Email */}
+              <div>
+                <label htmlFor="personalEmail" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Personal Email
+                </label>
+                <input
+                  id="personalEmail"
+                  type="email"
+                  placeholder="e.g. personal@gmail.com"
+                  value={personalEmail}
+                  onChange={(e) => setPersonalEmail(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition"
+                />
+                <p className="text-[11px] text-gray-400 mt-1">Secondary contact & recovery email.</p>
+              </div>
+
+              {/* Official Email */}
+              <div>
+                <label htmlFor="officialEmail" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Official Email
+                </label>
+                <input
+                  id="officialEmail"
+                  type="email"
+                  placeholder="e.g. student@gehu.ac.in"
+                  value={officialEmail}
+                  onChange={(e) => setOfficialEmail(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition font-semibold"
+                />
+                <p className="text-[11px] text-gray-400 mt-1">University-issued student email.</p>
+              </div>
             </div>
 
-            <div>
+            {/* Semester Progression in Edit Mode */}
+            <div className="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="editSemester" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Current Semester Progression
+                </label>
+                <select
+                  id="editSemester"
+                  value={selectedSemesterId}
+                  onChange={(e) => handleSemesterChange(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition"
+                >
+                  <option value="">-- Keep Current Semester --</option>
+                  {initialProfile.availableSemesters.map((sem) => (
+                    <option key={sem.id} value={sem.id}>
+                      {sem.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="editSection" className="block text-xs font-bold uppercase tracking-wider text-gray-700">
+                    Section / Batch
+                  </label>
+                  {loadingSections && (
+                    <span className="text-[11px] text-[#c01026] font-medium">Loading sections...</span>
+                  )}
+                </div>
+                <select
+                  id="editSection"
+                  value={selectedSectionId}
+                  onChange={(e) => setSelectedSectionId(e.target.value)}
+                  disabled={loadingSections}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition disabled:bg-gray-100"
+                >
+                  <option value="">-- Select Section --</option>
+                  {sectionsList.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      Section {sec.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Save Buttons at Bottom of Form */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={isPending}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSave()}
+                disabled={isPending}
+                className="px-5 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white text-xs font-bold shadow-md shadow-red-950/20 transition disabled:opacity-50 flex items-center gap-2"
+              >
+                {isPending && <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                <span>Save All Changes</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Read-Only Display for Contact Records */
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 text-xs pt-1">
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
               <dt className="text-gray-400 font-medium">Mobile Phone</dt>
-              <dd className="text-gray-900 font-mono font-semibold mt-0.5">
-                {profile.mobileNumber || "None recorded — Click Edit to add"}
+              <dd className="text-gray-900 font-mono font-semibold mt-1 text-sm">
+                {profile.mobileNumber || <span className="text-gray-400 font-normal italic">None recorded</span>}
               </dd>
             </div>
 
-            <div>
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Personal Email</dt>
+              <dd className="text-gray-900 font-medium mt-1 text-sm truncate" title={profile.personalEmail}>
+                {profile.personalEmail || <span className="text-gray-400 font-normal italic">None recorded</span>}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Official University Email</dt>
+              <dd className="text-gray-900 font-semibold mt-1 text-sm truncate" title={profile.officialEmail || profile.email}>
+                {profile.officialEmail || profile.email}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
               <dt className="text-gray-400 font-medium">Account Created</dt>
-              <dd className="text-gray-900 font-medium mt-0.5">
+              <dd className="text-gray-900 font-medium mt-1 text-sm">
                 {new Date(profile.createdAt).toLocaleDateString("en-US", {
                   year: "numeric",
                   month: "long",
@@ -384,17 +888,33 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               </dd>
             </div>
 
-            <div>
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
+              <dt className="text-gray-400 font-medium">Verification Status</dt>
+              <dd className="mt-1 text-sm flex items-center gap-1.5">
+                {profile.isVerified ? (
+                  <span className="text-emerald-700 font-bold flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    Verified Student
+                  </span>
+                ) : (
+                  <span className="text-amber-700 font-semibold flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                    Unverified (Pending Admin Review)
+                  </span>
+                )}
+              </dd>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
               <dt className="text-gray-400 font-medium">Account Status</dt>
-              <dd className="text-emerald-700 font-semibold mt-0.5 flex items-center gap-1.5">
+              <dd className="text-emerald-700 font-semibold mt-1 text-sm flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Active Student
+                Active Student Account
               </dd>
             </div>
           </dl>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
-

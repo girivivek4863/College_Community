@@ -27,6 +27,17 @@ export interface StudentProfileData {
   createdAt: string;
   availableSemesters: { id: string; name: string }[];
   availableSections: { id: string; name: string }[];
+  // Expanded Profile & Verification Fields
+  isVerified: boolean;
+  idCardUrl?: string;
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  studentId?: string;
+  universityRollNo?: string;
+  classRollNo?: string;
+  personalEmail?: string;
+  officialEmail?: string;
 }
 
 export async function getStudentProfile(): Promise<StudentProfileData | null> {
@@ -121,6 +132,17 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
     createdAt: studentDoc.createdAt ? new Date(studentDoc.createdAt).toISOString() : new Date().toISOString(),
     availableSemesters,
     availableSections,
+    // Expanded Fields
+    isVerified: Boolean(studentDoc.isVerified),
+    idCardUrl: studentDoc.idCardUrl || "",
+    dob: studentDoc.dob || "",
+    gender: studentDoc.gender || "",
+    bloodGroup: studentDoc.bloodGroup || "",
+    studentId: studentDoc.studentId || studentDoc.rollNumber || "",
+    universityRollNo: studentDoc.universityRollNo || studentDoc.rollNumber || "",
+    classRollNo: studentDoc.classRollNo || "",
+    personalEmail: studentDoc.personalEmail || "",
+    officialEmail: studentDoc.officialEmail || studentDoc.email || resolvedEmail,
   };
 }
 
@@ -128,6 +150,16 @@ export async function updateStudentProfile(formData: {
   mobileNumber?: string;
   semesterId?: string;
   sectionId?: string;
+  avatar?: string;
+  idCardUrl?: string;
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  studentId?: string;
+  universityRollNo?: string;
+  classRollNo?: string;
+  personalEmail?: string;
+  officialEmail?: string;
 }): Promise<{ success: boolean; message: string }> {
   const { userId } = await auth();
   if (!userId) {
@@ -141,9 +173,45 @@ export async function updateStudentProfile(formData: {
     return { success: false, message: "Student record not found." };
   }
 
-  // Update Mobile Number
+  // Update Contact Info
   if (formData.mobileNumber !== undefined) {
     student.mobileNumber = formData.mobileNumber.trim();
+  }
+  if (formData.personalEmail !== undefined) {
+    student.personalEmail = formData.personalEmail.trim().toLowerCase();
+  }
+  if (formData.officialEmail !== undefined) {
+    student.officialEmail = formData.officialEmail.trim().toLowerCase();
+  }
+
+  // Update Personal Info
+  if (formData.dob !== undefined) {
+    student.dob = formData.dob.trim();
+  }
+  if (formData.gender !== undefined) {
+    student.gender = formData.gender.trim();
+  }
+  if (formData.bloodGroup !== undefined) {
+    student.bloodGroup = formData.bloodGroup.trim();
+  }
+  if (formData.studentId !== undefined) {
+    student.studentId = formData.studentId.trim();
+  }
+  if (formData.universityRollNo !== undefined) {
+    const formattedRoll = formData.universityRollNo.trim().toUpperCase();
+    student.universityRollNo = formattedRoll;
+    student.rollNumber = formattedRoll; // keep synced
+  }
+  if (formData.classRollNo !== undefined) {
+    student.classRollNo = formData.classRollNo.trim();
+  }
+
+  // Update Avatar and ID Card Document
+  if (formData.avatar !== undefined) {
+    student.avatar = formData.avatar;
+  }
+  if (formData.idCardUrl !== undefined) {
+    student.idCardUrl = formData.idCardUrl;
   }
 
   // Update Semester Progression if provided
