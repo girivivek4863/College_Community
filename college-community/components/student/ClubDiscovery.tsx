@@ -196,7 +196,7 @@ export default function ClubDiscovery({ initialClubs }: ClubDiscoveryProps) {
                 onClick={() => setCategoryFilter(cat)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-xl shrink-0 transition flex items-center gap-1.5 ${
                   isSelected
-                    ? "bg-indigo-600 text-white shadow-xs"
+                    ? "bg-[#c01026] text-white shadow-xs"
                     : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                 }`}
               >
@@ -293,7 +293,7 @@ export default function ClubDiscovery({ initialClubs }: ClubDiscoveryProps) {
                     className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 group/btn ${
                       isJoined
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
-                        : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20"
+                        : "bg-[#c01026] hover:bg-[#a00d20] text-white shadow-md shadow-red-900/20"
                     } disabled:opacity-50`}
                   >
                     {isActionInProgress ? (

@@ -219,9 +219,9 @@ export default function TodayTimetableWidget({
                   <div key={cls.id || idx} className="relative group">
                     {/* Timeline Node Icon */}
                     <div
-                      className={`absolute -left-6 sm:-left-8 top-3.5 h-5 w-5 sm:h-6 sm:sm-6 rounded-full border-2 flex items-center justify-center transition-all ${
+                      className={`absolute -left-6 sm:-left-8 top-3.5 h-5 w-5 sm:h-6 sm:w-6 rounded-full border-2 flex items-center justify-center transition-all ${
                         status === "ongoing"
-                          ? "bg-[#c01026] border-white ring-4 ring-red-100 shadow-sm"
+                          ? "bg-emerald-500 border-white ring-4 ring-emerald-100 shadow-sm"
                           : status === "completed"
                           ? "bg-gray-300 border-white text-white"
                           : "bg-white border-gray-400 text-gray-700 group-hover:border-[#c01026] group-hover:text-[#c01026] group-hover:scale-110"
@@ -242,21 +242,21 @@ export default function TodayTimetableWidget({
                     <div
                       className={`rounded-2xl border p-4 sm:p-5 transition-all shadow-xs ${
                         status === "ongoing"
-                          ? "border-[#c01026]/40 bg-gradient-to-r from-red-50/40 via-white to-red-50/20 shadow-md shadow-red-500/5 ring-1 ring-red-400/30"
+                          ? "border-emerald-300 bg-gradient-to-r from-emerald-50/40 via-white to-emerald-50/20 shadow-md shadow-emerald-500/5 ring-1 ring-emerald-400/30"
                           : status === "completed"
                           ? "border-gray-200/70 bg-gray-50/50 opacity-75"
-                          : "border-gray-200 bg-white hover:border-[#c01026]/40 hover:shadow-md"
+                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-md"
                       }`}
                     >
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs font-bold text-[#c01026] bg-red-50 px-2.5 py-0.5 rounded-md border border-red-100">
+                            <span className="font-mono text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md border border-indigo-100/80">
                               {cls.subjectCode}
                             </span>
 
                             {status === "ongoing" && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-[#c01026] text-white animate-pulse shadow-xs">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500 text-white animate-pulse shadow-xs">
                                 LIVE NOW
                               </span>
                             )}
@@ -278,7 +278,7 @@ export default function TodayTimetableWidget({
 
                         {/* Time Slot Badge */}
                         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 text-gray-800 text-xs font-bold shrink-0 self-start">
-                          <svg className="w-3.5 h-3.5 text-[#c01026]" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                          <svg className="w-3.5 h-3.5 text-gray-600" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
                           <span>{cls.startTime} - {cls.endTime}</span>
@@ -289,7 +289,7 @@ export default function TodayTimetableWidget({
                       <div className="mt-3.5 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
                         {/* Faculty */}
                         <div className="flex items-center gap-2">
-                          <div className="h-6 w-6 rounded-full bg-neutral-100 text-neutral-800 flex items-center justify-center font-bold text-[10px]">
+                          <div className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-[10px]">
                             {cls.facultyName ? cls.facultyName.charAt(0) : "P"}
                           </div>
                           <span className="font-medium text-gray-700">

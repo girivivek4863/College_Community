@@ -397,7 +397,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
             <div className="w-full sm:w-auto p-3.5 rounded-xl border border-gray-200 bg-gray-50/70 text-left space-y-2 min-w-[260px]">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
-                  <svg className="w-4 h-4 text-[#c01026]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <svg className="w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
                   </svg>
                   University ID Card
@@ -421,9 +421,9 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 <button
                   type="button"
                   onClick={() => idCardInputRef.current?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-[#c01026] font-semibold text-xs border border-gray-300 shadow-xs transition"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-semibold text-xs border border-gray-300 shadow-xs transition"
                 >
-                  <svg className="w-3.5 h-3.5 text-[#c01026]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <svg className="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
                   </svg>
                   <span>{idCardPreview ? "Change ID Card" : "Upload ID Card"}</span>
@@ -702,7 +702,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
             <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
               <dt className="text-gray-400 font-medium">University Roll No</dt>
-              <dd className="text-[#c01026] font-mono font-bold mt-1 text-sm">
+              <dd className="text-gray-900 font-mono font-bold mt-1 text-sm">
                 {profile.universityRollNo || profile.rollNumber || (
                   <span className="text-gray-400 font-normal italic">Not Assigned</span>
                 )}

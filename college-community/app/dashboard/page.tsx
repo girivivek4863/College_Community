@@ -8,7 +8,6 @@ import { getStudentTodayTimetable } from "@/app/actions/student-timetable";
 import AnnouncementsWidget from "@/components/student/AnnouncementsWidget";
 import QuickActionsWidget from "@/components/student/QuickActionsWidget";
 import TodayTimetableWidget from "@/components/student/TodayTimetableWidget";
-import DashboardHeader from "@/components/dashboard/DashboardHeader";
 
 export const metadata = {
   title: "Student Dashboard — GEHU Bhimtal College Community",
@@ -56,17 +55,7 @@ export default async function StudentDashboardPage() {
     .toUpperCase() || "S";
 
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-900">
-      {/* ── Top Navigation Header ── */}
-      <DashboardHeader
-        displayName={displayName}
-        rollNumber={displayRoll}
-        email={student.email}
-        avatar={displayAvatar}
-      />
-
-      {/* ── Main Container ── */}
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
 
         {/* ── 1. Student Identity Card (Glassmorphism & Filtered Content) ── */}
         <section>
@@ -183,6 +172,5 @@ export default async function StudentDashboardPage() {
         </section>
 
       </main>
-    </div>
   );
 }

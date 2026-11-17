@@ -156,7 +156,7 @@ export default function LostAndFoundGallery({
             resetForm();
             setIsModalOpen(true);
           }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-600/20 transition shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white text-sm font-bold shadow-md shadow-red-900/20 transition shrink-0"
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -241,7 +241,7 @@ export default function LostAndFoundGallery({
                 onClick={() => setCategoryFilter(cat)}
                 className={`px-3 py-1 text-xs font-semibold rounded-lg shrink-0 transition ${
                   isSelected
-                    ? "bg-indigo-600 text-white shadow-xs"
+                    ? "bg-[#c01026] text-white shadow-xs"
                     : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                 }`}
               >
@@ -421,7 +421,7 @@ export default function LostAndFoundGallery({
                 setSearchQuery("");
                 setIsModalOpen(true);
               }}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition"
+              className="px-4 py-2 text-xs font-bold rounded-xl bg-[#c01026] text-white hover:bg-[#a00d20] transition"
             >
               Report an Item
             </button>
@@ -629,7 +629,7 @@ export default function LostAndFoundGallery({
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md shadow-indigo-600/20 disabled:opacity-50 transition flex items-center gap-2"
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#c01026] hover:bg-[#a00d20] rounded-xl shadow-md shadow-red-900/20 disabled:opacity-50 transition flex items-center gap-2"
                 >
                   {isPending && (
                     <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />

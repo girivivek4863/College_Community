@@ -1,7 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import StudentProfileDropdown from "@/components/student/StudentProfileDropdown";
 import { dbConnect } from "@/lib/db/connect";
 import Student from "@/models/Student";
 import { getStudentResources } from "@/app/actions/student-resources";
@@ -77,37 +76,7 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
   };
 
   return (
-    <div className="min-h-screen bg-gray-50/70 text-gray-900 pb-12">
-      {/* ── Top Header ── */}
-      <header className="sticky top-0 z-30 border-b border-gray-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-indigo-600 transition bg-gray-100 hover:bg-indigo-50 px-3 py-1.5 rounded-lg border border-gray-200"
-            >
-              <span>&larr;</span>
-              <span>Back to Dashboard</span>
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs">
-            <span className="font-semibold text-gray-800 hidden sm:inline">{student.name}</span>
-            <span className="font-mono bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-100 hidden sm:inline">
-              {student.rollNumber}
-            </span>
-            <StudentProfileDropdown
-              name={student.name}
-              email={student.email}
-              avatar={student.avatar}
-              rollNumber={student.rollNumber}
-            />
-          </div>
-        </div>
-      </header>
-
-      {/* ── Main Content ── */}
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 pb-12">
         {/* Banner Section */}
         <div className="rounded-2xl border border-gray-200/80 bg-white p-6 sm:p-7 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -142,7 +111,7 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
                   href={cat.value === "All" ? "/dashboard/resources" : `/dashboard/resources?type=${encodeURIComponent(cat.value)}`}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     isActive
-                      ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/20"
+                      ? "bg-[#c01026] text-white shadow-sm shadow-red-900/20"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200/80 hover:text-gray-900"
                   }`}
                 >
@@ -235,7 +204,6 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
           </div>
         )}
       </main>
-    </div>
   );
 }
 

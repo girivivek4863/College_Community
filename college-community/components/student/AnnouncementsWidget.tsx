@@ -14,22 +14,22 @@ export default function AnnouncementsWidget({
     switch (type) {
       case "Urgent":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-[#c01026] border border-red-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#c01026] animate-ping shrink-0" />
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-700 border border-red-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-red-600 animate-ping shrink-0" />
             Urgent Notice
           </span>
         );
       case "Exam":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-900 border border-gray-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-gray-900 shrink-0" />
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" />
             Exam Circular
           </span>
         );
       case "Event":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-[#c01026] border border-red-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#c01026] shrink-0" />
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 shrink-0" />
             Campus Event
           </span>
         );

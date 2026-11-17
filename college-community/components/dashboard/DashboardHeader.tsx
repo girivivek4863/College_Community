@@ -98,7 +98,7 @@ export default function DashboardHeader({
   }, []);
 
   const isActive = (link: { href: string; exact: boolean }) =>
-    link.exact ? pathname === link.href : pathname.startsWith(link.href);
+    link.exact ? pathname === link.href : pathname === link.href || pathname.startsWith(link.href + "/");
 
   return (
     <>
@@ -130,35 +130,52 @@ export default function DashboardHeader({
                 alt="GEHU Logo"
                 width={200}
                 height={60}
-                className="object-contain h-10 w-auto"
+                className="hidden md:block object-contain"
                 priority
               />
             </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden lg:flex items-center gap-1 pl-4 border-l border-gray-200">
-              {NAV_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
-                    isActive(link)
-                      ? "text-[#c01026] bg-red-50 border border-red-100 font-bold"
-                      : "text-gray-600 hover:text-[#c01026] hover:bg-gray-100"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              ))}
+            <nav className="hidden md:flex items-center gap-1 pl-4 border-l border-gray-200 h-16">
+              {NAV_LINKS.map((link) => {
+                const active = isActive(link);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={`inline-flex items-center h-full px-3 text-xs font-semibold border-b-2 transition ${
+                      active
+                        ? "text-[#c01026] border-[#c01026] font-bold"
+                        : "text-gray-600 border-transparent hover:text-[#c01026]"
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </nav>
           </div>
 
-          {/* Right: User info + profile dropdown */}
-          <div className="flex items-center gap-4">
-            <div className="hidden sm:flex flex-col text-right">
-              <span className="text-sm font-semibold text-gray-800">{displayName}</span>
-              <span className="text-xs text-gray-500 font-mono">{rollNumber}</span>
+          {/* Right: Glassmorphism Search Bar + Profile picture dropdown */}
+          <div className="flex items-center gap-3 sm:gap-4">
+            {/* Sleek Glassmorphism Search Bar */}
+            <div className="relative flex items-center">
+              <svg
+                className="absolute left-3.5 h-4 w-4 text-gray-400 pointer-events-none"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+              <input
+                type="text"
+                placeholder="Search..."
+                className="w-36 xs:w-44 sm:w-60 md:w-72 pl-9 pr-4 py-2 text-xs sm:text-sm bg-white/20 hover:bg-white/40 focus:bg-white/80 backdrop-blur-md border border-gray-300 rounded-full text-gray-800 placeholder-gray-400 shadow-xs focus:outline-none focus:ring-2 focus:ring-[#c01026]/20 focus:border-[#c01026] transition-all duration-200"
+              />
             </div>
+
             <StudentProfileDropdown
               name={displayName}
               email={email}

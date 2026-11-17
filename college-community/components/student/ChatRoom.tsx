@@ -191,11 +191,11 @@ export default function ChatRoom({
                       onClick={() => handleSelectChannel(c.id)}
                       className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 group ${
                         isActive
-                          ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                          ? "bg-[#c01026] text-white shadow-sm shadow-red-900/30"
                           : "text-gray-700 hover:bg-gray-200/70"
                       }`}
                     >
-                      <span className={isActive ? "text-indigo-200 font-mono" : "text-gray-400 font-mono"}>
+                      <span className={isActive ? "text-red-100 font-mono" : "text-gray-400 font-mono"}>
                         #
                       </span>
                       <span className="truncate">{c.name}</span>
@@ -227,7 +227,7 @@ export default function ChatRoom({
                       onClick={() => handleSelectChannel(c.id)}
                       className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 group ${
                         isActive
-                          ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                          ? "bg-[#c01026] text-white shadow-sm shadow-red-900/30"
                           : "text-gray-700 hover:bg-gray-200/70"
                       }`}
                     >
@@ -261,7 +261,7 @@ export default function ChatRoom({
                       onClick={() => handleSelectChannel(c.id)}
                       className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 group ${
                         isActive
-                          ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                          ? "bg-[#c01026] text-white shadow-sm shadow-red-900/30"
                           : "text-gray-700 hover:bg-gray-200/70"
                       }`}
                     >
@@ -398,7 +398,7 @@ export default function ChatRoom({
                     <div
                       className={`px-4 py-2.5 text-xs sm:text-sm leading-relaxed break-words shadow-xs ${
                         isMe
-                          ? "bg-indigo-600 text-white rounded-2xl rounded-tr-xs"
+                          ? "bg-[#c01026] text-white rounded-2xl rounded-tr-xs"
                           : "bg-white text-gray-900 border border-gray-200/90 rounded-2xl rounded-tl-xs"
                       }`}
                     >
@@ -453,14 +453,14 @@ export default function ChatRoom({
                   ? `Message #${activeChannel.name} (Press Enter to send)...`
                   : "No channel selected..."
               }
-              className="flex-1 px-4 py-2.5 text-xs sm:text-sm rounded-xl border border-gray-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
+              className="flex-1 px-4 py-2.5 text-xs sm:text-sm rounded-xl border border-gray-300 bg-white focus:border-[#c01026] focus:ring-2 focus:ring-red-100 outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
               disabled={isSending || !activeChannel}
             />
 
             <button
               type="submit"
               disabled={!inputText.trim() || isSending || !activeChannel}
-              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-600/20 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1.5 shrink-0"
+              className="px-4 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white text-xs sm:text-sm font-bold shadow-md shadow-red-900/20 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1.5 shrink-0"
             >
               {isSending ? (
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
