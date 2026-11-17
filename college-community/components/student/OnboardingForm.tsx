@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useUser } from "@clerk/nextjs";
 import { completeOnboarding } from "@/app/actions/onboarding";
 import {
   getPublicCourses,
@@ -27,6 +28,7 @@ export default function OnboardingForm({
   userEmail,
 }: OnboardingFormProps) {
   const router = useRouter();
+  const { user } = useUser();
   const [isPending, startTransition] = useTransition();
 
   // Form Fields
@@ -193,8 +195,13 @@ export default function OnboardingForm({
       });
 
       if (res.success) {
-        router.push("/dashboard");
-        router.refresh();
+        try {
+          if (user) await user.reload();
+        } catch (err) {
+          console.warn("[OnboardingForm] User reload error:", err);
+        }
+        // Enforce full-page navigation to reset router cache and evaluate fresh session state
+        window.location.href = "/dashboard";
       } else {
         setError(res.message || "Failed to complete onboarding. Please try again.");
       }

@@ -90,7 +90,7 @@ const clerkHandler = clerkMiddleware(async (auth, request) => {
     }
   }
 
-  // 2. Protect /onboarding route (requires login; if already onboarded, send to /dashboard)
+  // 2. Protect /onboarding route (requires authentication; if already onboarded, send to /dashboard)
   if (isOnboardingRoute(request)) {
     await auth.protect();
 

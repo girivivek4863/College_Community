@@ -1,10 +1,11 @@
 import { connection } from 'next/server';
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { dbConnect } from "@/lib/db/connect";
 import Student from "@/models/Student";
 import Department from "@/models/Department";
 import OnboardingForm from "@/components/student/OnboardingForm";
+import SyncSession from "./SyncSession";
 
 export const metadata = {
   title: "Student Onboarding — College Community",
@@ -26,10 +27,35 @@ export default async function OnboardingPage() {
   // Your existing code below this point
   // const student = await Student.findOne({ clerkId: userId }).lean();
 
+  const user = await currentUser();
+  const primaryEmail =
+    user?.emailAddresses?.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ||
+    user?.emailAddresses?.[0]?.emailAddress ||
+    "";
+
   // Check if student is already onboarded; if so, redirect directly to dashboard
-  const student = await Student.findOne({ clerkId: userId }).lean();
+  const student = await Student.findOne(
+    primaryEmail
+      ? { $or: [{ clerkId: userId }, { email: primaryEmail.toLowerCase() }] }
+      : { clerkId: userId }
+  ).lean();
+
   if (student && student.isOnboarded) {
-    redirect("/dashboard");
+    try {
+      const client = await clerkClient();
+      await client.users.updateUserMetadata(userId, {
+        publicMetadata: {
+          isOnboarded: true,
+          rollNumber: student.rollNumber,
+          branch: student.branch,
+          semester: student.yearOrSemester,
+        },
+      });
+    } catch (err) {
+      console.warn("[Onboarding] Error syncing Clerk metadata:", err);
+    }
+
+    return <SyncSession />;
   }
 
   // Fetch departments from database if available
@@ -42,13 +68,12 @@ export default async function OnboardingPage() {
     name: d.name,
   }));
 
-  const user = await currentUser();
   const userFullName =
     `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() ||
     student?.name ||
     "Student";
   const userEmail =
-    user?.emailAddresses?.[0]?.emailAddress || student?.email || "";
+    primaryEmail || student?.email || "";
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-indigo-50/50 via-white to-gray-50 flex items-center justify-center p-4 sm:p-6 lg:p-8">

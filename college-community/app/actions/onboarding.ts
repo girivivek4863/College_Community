@@ -59,13 +59,38 @@ export async function completeOnboarding(formData: OnboardingFormData): Promise<
   try {
     await dbConnect();
 
-    // Check if roll number is already used by another student
-    const existingStudent = await Student.findOne({
+    // Fetch Clerk user details for current session
+    const clerkUser = await currentUser();
+    const primaryEmail =
+      clerkUser?.emailAddresses?.find(
+        (e) => e.id === clerkUser.primaryEmailAddressId
+      )?.emailAddress || clerkUser?.emailAddresses?.[0]?.emailAddress || "";
+
+    const fullName =
+      `${clerkUser?.firstName ?? ""} ${clerkUser?.lastName ?? ""}`.trim() ||
+      primaryEmail.split("@")[0] ||
+      "Student";
+
+    // Check if an existing student record already exists for this user (by clerkId or email)
+    const existingDoc = await Student.findOne(
+      primaryEmail
+        ? { $or: [{ clerkId: userId }, { email: primaryEmail.toLowerCase() }] }
+        : { clerkId: userId }
+    );
+
+    // Strictly check if the roll number is already taken by ANOTHER student
+    // Exclude both current userId and existing document _id so the user's own record is never flagged
+    const rollConflictQuery: any = {
       rollNumber,
       clerkId: { $ne: userId },
-    });
+    };
+    if (existingDoc) {
+      rollConflictQuery._id = { $ne: existingDoc._id };
+    }
 
-    if (existingStudent) {
+    const duplicateStudent = await Student.findOne(rollConflictQuery);
+
+    if (duplicateStudent) {
       return {
         success: false,
         message: "This University Roll Number is already registered by another student.",
@@ -131,41 +156,39 @@ export async function completeOnboarding(formData: OnboardingFormData): Promise<
       semesterName = formData.semester?.trim() || "Semester 1";
     }
 
-    // Ensure student record exists in MongoDB (in case webhook hasn't finished)
-    let user = await Student.findOne({ clerkId: userId });
-    if (!user) {
-      const clerkUser = await currentUser();
-      const primaryEmail =
-        clerkUser?.emailAddresses?.find(
-          (e) => e.id === clerkUser.primaryEmailAddressId
-        )?.emailAddress || clerkUser?.emailAddresses?.[0]?.emailAddress || "";
+    // Build the $set payload strictly with new academic fields
+    const updatePayload: Record<string, any> = {
+      rollNumber,
+      branch: branchName,
+      yearOrSemester: semesterName,
+      isOnboarded: true,
+    };
 
-      const fullName =
-        `${clerkUser?.firstName ?? ""} ${clerkUser?.lastName ?? ""}`.trim() ||
-        primaryEmail.split("@")[0] ||
-        "Student";
+    if (resolvedDeptId) updatePayload.departmentId = resolvedDeptId;
+    if (resolvedCourseId) updatePayload.courseId = resolvedCourseId;
+    if (resolvedSemesterId) updatePayload.semesterId = resolvedSemesterId;
+    if (resolvedSectionId) updatePayload.sectionId = resolvedSectionId;
 
-      user = await Student.create({
-        clerkId: userId,
-        email: primaryEmail,
-        name: fullName,
-        firstName: clerkUser?.firstName ?? "",
-        lastName: clerkUser?.lastName ?? "",
-        avatar: clerkUser?.imageUrl ?? "",
-      });
-    }
-
-    // Update student details and mark isOnboarded: true
-    user.rollNumber = rollNumber;
-    user.branch = branchName;
-    user.yearOrSemester = semesterName;
-    if (resolvedDeptId) user.departmentId = resolvedDeptId;
-    if (resolvedCourseId) user.courseId = resolvedCourseId;
-    if (resolvedSemesterId) user.semesterId = resolvedSemesterId;
-    if (resolvedSectionId) user.sectionId = resolvedSectionId;
-    user.isOnboarded = true;
-
-    await user.save();
+    // Atomic update/upsert:
+    // - $set ONLY contains academic credentials and isOnboarded
+    // - $setOnInsert ONLY contains clerk/user fields for fallback creation
+    // Zero key overlap prevents MongoDB path conflict errors
+    await Student.findOneAndUpdate(
+      existingDoc ? { _id: existingDoc._id } : { clerkId: userId },
+      {
+        $set: updatePayload,
+        $setOnInsert: {
+          clerkId: userId,
+          email: primaryEmail.toLowerCase(),
+          name: fullName,
+          firstName: clerkUser?.firstName ?? "",
+          lastName: clerkUser?.lastName ?? "",
+          avatar: clerkUser?.imageUrl ?? "",
+          role: "student",
+        },
+      },
+      { new: true, upsert: true }
+    );
 
     // Update Clerk user's public metadata so session claims are aware of onboarding
     try {
@@ -182,6 +205,9 @@ export async function completeOnboarding(formData: OnboardingFormData): Promise<
       console.warn("[Onboarding] Note: Clerk metadata update skipped or failed:", clerkErr);
     }
 
+    // Clear Next.js router and page caches across all student dashboards and onboarding
+    revalidatePath("/dashboard");
+    revalidatePath("/onboarding");
     revalidatePath("/", "layout");
     return { success: true };
   } catch (error: any) {
