@@ -32,9 +32,13 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
   const { type: rawType } = await searchParams;
   const selectedType = rawType?.trim() || "All";
 
-  // Fetch resources matching student's branch and semester
+  // Fetch resources matching student's branch, semester, and hierarchy
   const resources = await getStudentResources({
     type: selectedType === "All" ? undefined : selectedType,
+    departmentId: student.departmentId?.toString(),
+    courseId: student.courseId?.toString(),
+    semesterId: student.semesterId?.toString(),
+    sectionId: student.sectionId?.toString(),
     branch: student.branch,
     semester: student.yearOrSemester,
   });

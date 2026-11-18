@@ -4,18 +4,12 @@ import { useState } from "react";
 import ToastContainer, { ToastMessage } from "@/components/admin/Toast";
 import AnnouncementManager from "@/components/admin/AnnouncementManager";
 import BannerManager from "@/components/admin/BannerManager";
-import { AnnouncementType } from "@/models/Announcement";
+import type { AdminAnnouncementItem } from "@/app/actions/admin-content";
+import type { AcademicDeptOption } from "@/types/audience";
 
 interface ContentManagementProps {
-  initialAnnouncements: Array<{
-    id: string;
-    title: string;
-    description: string;
-    type: AnnouncementType;
-    targetCohort: string;
-    createdAt: string;
-    updatedAt: string;
-  }>;
+  initialAnnouncements: AdminAnnouncementItem[];
+  departments: AcademicDeptOption[];
   initialBanners: Array<{
     id: string;
     imageUrl: string;
@@ -29,6 +23,7 @@ interface ContentManagementProps {
 
 export default function ContentManagementTabs({
   initialAnnouncements,
+  departments,
   initialBanners,
 }: ContentManagementProps) {
   const [activeTab, setActiveTab] = useState<"announcements" | "banners">("announcements");
@@ -106,6 +101,7 @@ export default function ContentManagementTabs({
       {activeTab === "announcements" ? (
         <AnnouncementManager
           initialAnnouncements={initialAnnouncements}
+          departments={departments}
           onNotify={addToast}
         />
       ) : (

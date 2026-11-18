@@ -6,29 +6,36 @@ import {
   updateAnnouncement,
   deleteAnnouncement,
   AnnouncementFormData,
+  AdminAnnouncementItem,
 } from "@/app/actions/admin-content";
 import { AnnouncementType } from "@/models/Announcement";
-
-interface AnnouncementItem {
-  id: string;
-  title: string;
-  description: string;
-  type: AnnouncementType;
-  targetCohort: string;
-  createdAt: string;
-  updatedAt: string;
-}
+import CascadingScopeSelector from "@/components/admin/CascadingScopeSelector";
+import type { AcademicDeptOption } from "@/types/audience";
+import type { ScopeFormValues } from "@/lib/audience";
 
 interface AnnouncementManagerProps {
-  initialAnnouncements: AnnouncementItem[];
+  initialAnnouncements: AdminAnnouncementItem[];
+  departments: AcademicDeptOption[];
   onNotify: (message: string, type: "success" | "error" | "info") => void;
 }
 
+const defaultScope: ScopeFormValues = {
+  departmentIds: [],
+  departmentNames: [],
+  courseIds: [],
+  courseNames: [],
+  semesterIds: [],
+  semesterNames: [],
+  sectionIds: [],
+  sectionNames: [],
+};
+
 export default function AnnouncementManager({
   initialAnnouncements,
+  departments,
   onNotify,
 }: AnnouncementManagerProps) {
-  const [items, setItems] = useState<AnnouncementItem[]>(initialAnnouncements);
+  const [items, setItems] = useState<AdminAnnouncementItem[]>(initialAnnouncements);
   const [isPending, startTransition] = useTransition();
 
   // Form state
@@ -36,22 +43,49 @@ export default function AnnouncementManager({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<AnnouncementType>("General");
-  const [targetCohort, setTargetCohort] = useState("all");
+  const [scopeValues, setScopeValues] = useState<ScopeFormValues>(defaultScope);
 
   const resetForm = () => {
     setEditingId(null);
     setTitle("");
     setDescription("");
     setType("General");
-    setTargetCohort("all");
+    setScopeValues(defaultScope);
   };
 
-  const handleEditClick = (item: AnnouncementItem) => {
+  const handleEditClick = (item: AdminAnnouncementItem) => {
     setEditingId(item.id);
     setTitle(item.title);
     setDescription(item.description);
     setType(item.type);
-    setTargetCohort(item.targetCohort || "all");
+
+    if (item.targetScope) {
+      setScopeValues({
+        departmentIds:
+          item.targetScope.departmentIds ||
+          (item.targetScope.departmentId ? [item.targetScope.departmentId] : []),
+        departmentNames:
+          item.targetScope.departmentNames ||
+          (item.targetScope.departmentName ? [item.targetScope.departmentName] : []),
+        courseIds:
+          item.targetScope.courseIds ||
+          (item.targetScope.courseId ? [item.targetScope.courseId] : []),
+        courseNames:
+          item.targetScope.courseNames ||
+          (item.targetScope.courseName ? [item.targetScope.courseName] : []),
+        semesterIds: item.targetScope.semesterIds || [],
+        semesterNames: item.targetScope.semesterNames || [],
+        sectionIds:
+          item.targetScope.sectionIds ||
+          (item.targetScope.sectionId ? [item.targetScope.sectionId] : []),
+        sectionNames:
+          item.targetScope.sectionNames ||
+          (item.targetScope.sectionName ? [item.targetScope.sectionName] : []),
+      });
+    } else {
+      setScopeValues(defaultScope);
+    }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -68,8 +102,17 @@ export default function AnnouncementManager({
         title: title.trim(),
         description: description.trim(),
         type,
-        targetCohort: targetCohort.trim() || "all",
+        scope: scopeValues,
       };
+
+      const computedLabel =
+        scopeValues.departmentNames?.length > 0
+          ? `${scopeValues.departmentNames.join(", ")}${
+              scopeValues.courseNames?.length > 0
+                ? ` › ${scopeValues.courseNames.join(", ")}`
+                : " — All Courses"
+            }`
+          : "All Students";
 
       if (editingId) {
         const res = await updateAnnouncement(editingId, payload);
@@ -79,8 +122,10 @@ export default function AnnouncementManager({
               item.id === editingId
                 ? {
                     ...item,
-                    ...payload,
-                    targetCohort: payload.targetCohort || "all",
+                    title: payload.title,
+                    description: payload.description,
+                    type: payload.type,
+                    targetScopeLabel: computedLabel,
                     updatedAt: new Date().toISOString(),
                   }
                 : item
@@ -94,10 +139,13 @@ export default function AnnouncementManager({
       } else {
         const res = await createAnnouncement(payload);
         if (res.success && res.id) {
-          const newItem: AnnouncementItem = {
+          const newItem: AdminAnnouncementItem = {
             id: res.id,
-            ...payload,
-            targetCohort: payload.targetCohort || "all",
+            title: payload.title,
+            description: payload.description,
+            type: payload.type,
+            targetScopeLabel: computedLabel,
+            targetCohort: "all",
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           };
@@ -224,50 +272,37 @@ export default function AnnouncementManager({
             />
           </div>
 
-          {/* Target Cohort */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-end">
-            <div>
-              <label htmlFor="ann-cohort" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Target Audience / Cohort
-              </label>
-              <input
-                id="ann-cohort"
-                type="text"
-                placeholder='Enter "all" or specific branch (e.g. Computer Science & Engineering)'
-                value={targetCohort}
-                onChange={(e) => setTargetCohort(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-                disabled={isPending}
-              />
-              <p className="mt-1 text-[11px] text-gray-400">
-                Use "all" for college-wide announcements, or specify branch name to target a cohort.
-              </p>
-            </div>
+          {/* Cascading Target Scope Selector */}
+          <CascadingScopeSelector
+            departments={departments}
+            value={scopeValues}
+            onChange={setScopeValues}
+            disabled={isPending}
+          />
 
-            <div className="flex items-center gap-3">
+          <div className="flex items-center justify-end gap-3 pt-2">
+            {editingId && (
               <button
-                type="submit"
-                disabled={isPending}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60 transition"
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
               >
-                {isPending ? (
-                  <span>Processing...</span>
-                ) : editingId ? (
-                  <span>Save Changes</span>
-                ) : (
-                  <span>Publish Announcement</span>
-                )}
+                Cancel
               </button>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
+            )}
+            <button
+              type="submit"
+              disabled={isPending}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60 transition"
+            >
+              {isPending ? (
+                <span>Processing...</span>
+              ) : editingId ? (
+                <span>Save Changes</span>
+              ) : (
+                <span>Publish Announcement</span>
               )}
-            </div>
+            </button>
           </div>
         </form>
       </div>
@@ -308,8 +343,8 @@ export default function AnnouncementManager({
                       {getTypeBadge(item.type)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-xs font-mono bg-gray-100 text-gray-700 px-2 py-0.5 rounded">
-                        {item.targetCohort}
+                      <span className="text-xs font-medium bg-gray-100 text-gray-800 px-2.5 py-1 rounded-md border border-gray-200/80 inline-block max-w-[200px] truncate" title={item.targetScopeLabel || item.targetCohort || "All Students"}>
+                        {item.targetScopeLabel || item.targetCohort || "All Students"}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-xs text-gray-500">

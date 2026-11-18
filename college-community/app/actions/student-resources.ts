@@ -2,6 +2,7 @@
 
 import { dbConnect } from "@/lib/db/connect";
 import Resource, { ResourceType } from "@/models/Resource";
+import { buildStudentScopeFilter } from "@/lib/audience";
 
 export interface StudentResourceItem {
   id: string;
@@ -20,50 +21,62 @@ export interface ResourceCounts {
   total: number;
 }
 
+export interface StudentResourceFilterOptions {
+  type?: string;
+  departmentId?: string | null;
+  courseId?: string | null;
+  semesterId?: string | null;
+  sectionId?: string | null;
+  branch?: string;
+  semester?: string;
+}
+
 /**
- * Builds a Mongo cohort filter matching "all" or the student's branch/semester.
+ * Builds a Mongo query matching either targetScope hierarchy or legacy targetCohort.
  */
-function buildCohortFilter(branch?: string, semester?: string) {
-  const cohortConditions: any[] = [
-    { targetCohort: "all" },
-    { targetCohort: { $exists: false } },
-    { targetCohort: "" },
-  ];
+function buildCompositeResourceFilter(options?: StudentResourceFilterOptions) {
+  const conditions = buildStudentScopeFilter({
+    departmentId: options?.departmentId,
+    courseId: options?.courseId,
+    semesterId: options?.semesterId,
+    sectionId: options?.sectionId,
+  });
+
+  const branch = options?.branch;
+  const semester = options?.semester;
 
   if (branch && branch.trim()) {
     const trimmedBranch = branch.trim();
-    cohortConditions.push({
+    conditions.push({
       targetCohort: { $regex: new RegExp(`^${trimmedBranch}$`, "i") },
     });
 
     if (semester && semester.trim()) {
       const trimmedSem = semester.trim();
-      cohortConditions.push({
+      conditions.push({
         targetCohort: {
           $regex: new RegExp(`${trimmedBranch}.*${trimmedSem}|${trimmedSem}.*${trimmedBranch}`, "i"),
         },
       });
-      cohortConditions.push({
+      conditions.push({
         targetCohort: { $regex: new RegExp(`^${trimmedSem}$`, "i") },
       });
     }
   }
 
-  return { $or: cohortConditions };
+  return { $or: conditions };
 }
 
 /**
  * Fetches academic resources matching the student's cohort, optionally filtered by type.
  */
-export async function getStudentResources(options?: {
-  type?: string;
-  branch?: string;
-  semester?: string;
-}): Promise<StudentResourceItem[]> {
+export async function getStudentResources(
+  options?: StudentResourceFilterOptions
+): Promise<StudentResourceItem[]> {
   try {
     await dbConnect();
 
-    const query: any = buildCohortFilter(options?.branch, options?.semester);
+    const query: any = buildCompositeResourceFilter(options);
 
     if (options?.type && options.type.toLowerCase() !== "all") {
       query.resourceType = options.type;
@@ -89,8 +102,8 @@ export async function getStudentResources(options?: {
  * Fetches resource counts per category for the Quick Actions widget cards.
  */
 export async function getStudentResourceCounts(
-  branch?: string,
-  semester?: string
+  optionsOrBranch?: string | StudentResourceFilterOptions,
+  legacySemester?: string
 ): Promise<ResourceCounts> {
   const counts: ResourceCounts = {
     Syllabus: 0,
@@ -103,7 +116,14 @@ export async function getStudentResourceCounts(
   try {
     await dbConnect();
 
-    const query = buildCohortFilter(branch, semester);
+    let options: StudentResourceFilterOptions;
+    if (typeof optionsOrBranch === "string") {
+      options = { branch: optionsOrBranch, semester: legacySemester };
+    } else {
+      options = optionsOrBranch || {};
+    }
+
+    const query = buildCompositeResourceFilter(options);
     const docs = await Resource.find(query, "resourceType").lean();
 
     docs.forEach((doc: any) => {

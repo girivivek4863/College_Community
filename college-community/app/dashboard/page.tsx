@@ -37,8 +37,21 @@ export default async function StudentDashboardPage() {
 
   // 2. Fetch announcements, academic resource counts, and timetable concurrently
   const [announcements, resourceCounts, timetableData] = await Promise.all([
-    getStudentAnnouncements(student.branch),
-    getStudentResourceCounts(student.branch, student.yearOrSemester),
+    getStudentAnnouncements({
+      departmentId: student.departmentId,
+      courseId: student.courseId,
+      semesterId: student.semesterId,
+      sectionId: student.sectionId,
+      cohort: student.branch,
+    }),
+    getStudentResourceCounts({
+      departmentId: student.departmentId,
+      courseId: student.courseId,
+      semesterId: student.semesterId,
+      sectionId: student.sectionId,
+      branch: student.branch,
+      semester: student.yearOrSemester,
+    }),
     getStudentTodayTimetable({
       sectionId: student.sectionId,
       departmentId: student.departmentId,

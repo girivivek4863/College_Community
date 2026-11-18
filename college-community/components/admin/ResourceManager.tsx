@@ -10,12 +10,27 @@ import {
   ResourceFormData,
 } from "@/app/actions/admin-resources";
 import { ResourceType } from "@/models/Resource";
+import CascadingScopeSelector from "@/components/admin/CascadingScopeSelector";
+import type { AcademicDeptOption } from "@/types/audience";
+import type { ScopeFormValues } from "@/lib/audience";
 
 interface ResourceManagerProps {
   initialResources: AdminResourceItem[];
+  departments: AcademicDeptOption[];
 }
 
-export default function ResourceManager({ initialResources }: ResourceManagerProps) {
+const defaultScope: ScopeFormValues = {
+  departmentIds: [],
+  departmentNames: [],
+  courseIds: [],
+  courseNames: [],
+  semesterIds: [],
+  semesterNames: [],
+  sectionIds: [],
+  sectionNames: [],
+};
+
+export default function ResourceManager({ initialResources, departments }: ResourceManagerProps) {
   const [resources, setResources] = useState<AdminResourceItem[]>(initialResources);
   const [isPending, startTransition] = useTransition();
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -25,7 +40,7 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
   const [title, setTitle] = useState("");
   const [resourceType, setResourceType] = useState<ResourceType>("Syllabus");
   const [fileUrl, setFileUrl] = useState("");
-  const [targetCohort, setTargetCohort] = useState("all");
+  const [scopeValues, setScopeValues] = useState<ScopeFormValues>(defaultScope);
 
   const addToast = (message: string, type: "success" | "error" | "info") => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -41,7 +56,7 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
     setTitle("");
     setResourceType("Syllabus");
     setFileUrl("");
-    setTargetCohort("all");
+    setScopeValues(defaultScope);
   };
 
   const handleEditClick = (item: AdminResourceItem) => {
@@ -49,7 +64,34 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
     setTitle(item.title);
     setResourceType(item.resourceType);
     setFileUrl(item.fileUrl);
-    setTargetCohort(item.targetCohort || "all");
+
+    if (item.targetScope) {
+      setScopeValues({
+        departmentIds:
+          item.targetScope.departmentIds ||
+          (item.targetScope.departmentId ? [item.targetScope.departmentId] : []),
+        departmentNames:
+          item.targetScope.departmentNames ||
+          (item.targetScope.departmentName ? [item.targetScope.departmentName] : []),
+        courseIds:
+          item.targetScope.courseIds ||
+          (item.targetScope.courseId ? [item.targetScope.courseId] : []),
+        courseNames:
+          item.targetScope.courseNames ||
+          (item.targetScope.courseName ? [item.targetScope.courseName] : []),
+        semesterIds: item.targetScope.semesterIds || [],
+        semesterNames: item.targetScope.semesterNames || [],
+        sectionIds:
+          item.targetScope.sectionIds ||
+          (item.targetScope.sectionId ? [item.targetScope.sectionId] : []),
+        sectionNames:
+          item.targetScope.sectionNames ||
+          (item.targetScope.sectionName ? [item.targetScope.sectionName] : []),
+      });
+    } else {
+      setScopeValues(defaultScope);
+    }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -57,6 +99,17 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // Check 20MB maximum file size limit
+    const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
+    if (file.size > MAX_FILE_SIZE) {
+      addToast(
+        `File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 20 MB.`,
+        "error"
+      );
+      e.target.value = "";
+      return;
+    }
 
     if (!title) {
       setTitle(file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " "));
@@ -66,7 +119,8 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
     reader.onloadend = () => {
       if (typeof reader.result === "string") {
         setFileUrl(reader.result);
-        addToast(`Attached local document: ${file.name}`, "info");
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        addToast(`Attached local document: ${file.name} (${sizeMb} MB)`, "info");
       }
     };
     reader.readAsDataURL(file);
@@ -89,8 +143,17 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
         title: title.trim(),
         resourceType,
         fileUrl: fileUrl.trim(),
-        targetCohort: targetCohort.trim() || "all",
+        scope: scopeValues,
       };
+
+      const computedLabel =
+        scopeValues.departmentNames?.length > 0
+          ? `${scopeValues.departmentNames.join(", ")}${
+              scopeValues.courseNames?.length > 0
+                ? ` › ${scopeValues.courseNames.join(", ")}`
+                : " — All Courses"
+            }`
+          : "All Students";
 
       if (editingId) {
         const res = await updateResource(editingId, payload);
@@ -100,8 +163,10 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
               r.id === editingId
                 ? {
                     ...r,
-                    ...payload,
-                    targetCohort: payload.targetCohort || "all",
+                    title: payload.title,
+                    resourceType: payload.resourceType,
+                    fileUrl: payload.fileUrl,
+                    targetScopeLabel: computedLabel,
                     updatedAt: new Date().toISOString(),
                   }
                 : r
@@ -117,8 +182,11 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
         if (res.success && res.id) {
           const newItem: AdminResourceItem = {
             id: res.id,
-            ...payload,
-            targetCohort: payload.targetCohort || "all",
+            title: payload.title,
+            resourceType: payload.resourceType,
+            fileUrl: payload.fileUrl,
+            targetScopeLabel: computedLabel,
+            targetCohort: "all",
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           };
@@ -275,50 +343,37 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
             </div>
           </div>
 
-          {/* Target Cohort & Submit */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-end">
-            <div>
-              <label htmlFor="res-cohort" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Target Cohort / Filter
-              </label>
-              <input
-                id="res-cohort"
-                type="text"
-                placeholder='Enter "all" or specific branch (e.g. Computer Science & Engineering)'
-                value={targetCohort}
-                onChange={(e) => setTargetCohort(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-                disabled={isPending}
-              />
-              <p className="mt-1 text-[11px] text-gray-400">
-                Use "all" for university-wide items (e.g. Academic Calendar), or branch name for semester-specific files.
-              </p>
-            </div>
+          {/* Cascading Target Scope Selector */}
+          <CascadingScopeSelector
+            departments={departments}
+            value={scopeValues}
+            onChange={setScopeValues}
+            disabled={isPending}
+          />
 
-            <div className="flex items-center gap-3">
+          <div className="flex items-center justify-end gap-3 pt-2">
+            {editingId && (
               <button
-                type="submit"
-                disabled={isPending}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60 transition"
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
               >
-                {isPending ? (
-                  <span>Saving...</span>
-                ) : editingId ? (
-                  <span>Update Resource</span>
-                ) : (
-                  <span>Upload & Publish Resource</span>
-                )}
+                Cancel
               </button>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
+            )}
+            <button
+              type="submit"
+              disabled={isPending}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60 transition"
+            >
+              {isPending ? (
+                <span>Saving...</span>
+              ) : editingId ? (
+                <span>Update Resource</span>
+              ) : (
+                <span>Upload & Publish Resource</span>
               )}
-            </div>
+            </button>
           </div>
         </form>
       </div>
@@ -367,8 +422,8 @@ export default function ResourceManager({ initialResources }: ResourceManagerPro
                       {getTypeBadge(item.resourceType)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-xs font-mono bg-gray-100 text-gray-700 px-2 py-0.5 rounded">
-                        {item.targetCohort}
+                      <span className="text-xs font-medium bg-gray-100 text-gray-800 px-2.5 py-1 rounded-md border border-gray-200/80 inline-block max-w-[200px] truncate" title={item.targetScopeLabel || item.targetCohort || "All Students"}>
+                        {item.targetScopeLabel || item.targetCohort || "All Students"}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-xs text-gray-500">

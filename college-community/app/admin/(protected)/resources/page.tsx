@@ -1,19 +1,25 @@
+import { connection } from "next/server";
 import { getAdminResources } from "@/app/actions/admin-resources";
+import { getAcademicScopeOptions } from "@/app/actions/audience-scope";
 import ResourceManager from "@/components/admin/ResourceManager";
+
+export const instant = false;
 
 export const metadata = {
   title: "Academic Resources — Admin Portal",
   description: "Manage syllabus, academic calendars, lecture notes, and past year question papers.",
 };
 
-// export const dynamic = "force-dynamic";
-
 export default async function AdminResourcesPage() {
-  const resources = await getAdminResources();
+  await connection();
+  const [resources, departments] = await Promise.all([
+    getAdminResources(),
+    getAcademicScopeOptions(),
+  ]);
 
   return (
     <div className="space-y-6">
-      <ResourceManager initialResources={resources} />
+      <ResourceManager initialResources={resources} departments={departments} />
     </div>
   );
 }

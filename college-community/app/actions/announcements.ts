@@ -3,12 +3,21 @@
 import { dbConnect } from "@/lib/db/connect";
 import Announcement, { AnnouncementType } from "@/models/Announcement";
 import Banner from "@/models/Banner";
+import { buildStudentScopeFilter } from "@/lib/audience";
 
 export interface StudentBanner {
   id: string;
   imageUrl: string;
   altText: string;
   redirectLink?: string;
+}
+
+export interface StudentAnnouncementFilter {
+  departmentId?: string | null;
+  courseId?: string | null;
+  semesterId?: string | null;
+  sectionId?: string | null;
+  cohort?: string | null;
 }
 
 export interface StudentAnnouncement {
@@ -44,24 +53,43 @@ export async function getActiveBanners(): Promise<StudentBanner[]> {
 }
 
 /**
- * Fetches the top 5 most recent announcements matching the student's cohort or global ("all").
+ * Fetches the top 5 most recent announcements matching the student's cohort/scope or global ("all").
  */
 export async function getStudentAnnouncements(
-  cohort?: string
+  filterOrCohort?: string | StudentAnnouncementFilter
 ): Promise<StudentAnnouncement[]> {
   try {
     await dbConnect();
 
-    const query: any = {};
+    let query: any = {};
 
-    if (cohort && cohort.trim() && cohort.toLowerCase() !== "all") {
-      const trimmed = cohort.trim();
-      query.$or = [
-        { targetCohort: "all" },
-        { targetCohort: { $exists: false } },
-        { targetCohort: "" },
-        { targetCohort: { $regex: new RegExp(`^${trimmed}$`, "i") } },
-      ];
+    if (typeof filterOrCohort === "string") {
+      const cohort = filterOrCohort.trim();
+      if (cohort && cohort.toLowerCase() !== "all") {
+        query.$or = [
+          { "targetScope.type": "COLLEGE_WIDE" },
+          { targetCohort: "all" },
+          { targetCohort: { $exists: false } },
+          { targetCohort: "" },
+          { targetCohort: { $regex: new RegExp(`^${cohort}$`, "i") } },
+        ];
+      }
+    } else if (filterOrCohort && typeof filterOrCohort === "object") {
+      const scopeConditions = buildStudentScopeFilter({
+        departmentId: filterOrCohort.departmentId,
+        courseId: filterOrCohort.courseId,
+        semesterId: filterOrCohort.semesterId,
+        sectionId: filterOrCohort.sectionId,
+      });
+
+      if (filterOrCohort.cohort && filterOrCohort.cohort.trim()) {
+        const trimmed = filterOrCohort.cohort.trim();
+        scopeConditions.push({
+          targetCohort: { $regex: new RegExp(`^${trimmed}$`, "i") },
+        });
+      }
+
+      query.$or = scopeConditions;
     }
 
     const announcements = await Announcement.find(query)
