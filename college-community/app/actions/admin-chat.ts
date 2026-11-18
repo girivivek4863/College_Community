@@ -8,6 +8,8 @@ import Channel from "@/models/Channel";
 import Message from "@/models/Message";
 import Club from "@/models/Club";
 import { ChannelData, ChannelType, CreateChannelInput, MessageData } from "@/types/chat";
+import { buildTargetScope } from "@/lib/audience";
+import type { TargetScope } from "@/types/audience";
 
 // ─── Security Check Helper ────────────────────────────────────────────────────
 
@@ -44,6 +46,21 @@ export async function getAdminAllChannels(): Promise<ChannelData[]> {
     type: c.type as ChannelType,
     associatedId: c.associatedId || undefined,
     description: c.description || "",
+    targetScope: c.targetScope
+      ? {
+          type: c.targetScope.type,
+          departmentIds: c.targetScope.departmentIds?.map((id: any) => id.toString()) || (c.targetScope.departmentId ? [c.targetScope.departmentId.toString()] : []),
+          courseIds: c.targetScope.courseIds?.map((id: any) => id.toString()) || (c.targetScope.courseId ? [c.targetScope.courseId.toString()] : []),
+          semesterIds: c.targetScope.semesterIds?.map((id: any) => id.toString()) || [],
+          sectionIds: c.targetScope.sectionIds?.map((id: any) => id.toString()) || (c.targetScope.sectionId ? [c.targetScope.sectionId.toString()] : []),
+          departmentNames: c.targetScope.departmentNames || (c.targetScope.departmentName ? [c.targetScope.departmentName] : []),
+          courseNames: c.targetScope.courseNames || (c.targetScope.courseName ? [c.targetScope.courseName] : []),
+          semesterNames: c.targetScope.semesterNames || [],
+          sectionNames: c.targetScope.sectionNames || (c.targetScope.sectionName ? [c.targetScope.sectionName] : []),
+          label: c.targetScope.label || "All Students",
+        }
+      : undefined,
+    targetScopeLabel: c.targetScope?.label || undefined,
     createdAt: c.createdAt ? new Date(c.createdAt).toISOString() : new Date().toISOString(),
     updatedAt: c.updatedAt ? new Date(c.updatedAt).toISOString() : new Date().toISOString(),
   }));
@@ -92,6 +109,7 @@ export async function createAdminChannel(
   }
 
   let associatedId = data.associatedId?.trim() || "";
+  let targetScope: TargetScope | undefined;
 
   if (data.type === "Club") {
     if (!associatedId) {
@@ -108,14 +126,31 @@ export async function createAdminChannel(
         message: "The selected club does not exist.",
       };
     }
+  } else if (data.type === "Targeted Academic Group" || data.type === "Cohort") {
+    if (data.scope) {
+      targetScope = buildTargetScope(data.scope);
+    } else if (data.targetScope) {
+      targetScope = data.targetScope;
+    } else {
+      targetScope = {
+        type: "COLLEGE_WIDE",
+        label: "All Students",
+      };
+    }
   }
 
-  const channel = await Channel.create({
+  const createPayload: any = {
     name: cleanName,
     type: data.type || "Global",
     associatedId,
     description: data.description?.trim() || "",
-  });
+  };
+
+  if ((data.type === "Targeted Academic Group" || data.type === "Cohort") && targetScope) {
+    createPayload.targetScope = targetScope;
+  }
+
+  const channel: any = await Channel.create(createPayload);
 
   revalidatePath("/admin/discussions");
   revalidatePath("/dashboard/chat");
@@ -129,6 +164,21 @@ export async function createAdminChannel(
       type: channel.type as ChannelType,
       associatedId: channel.associatedId,
       description: channel.description,
+      targetScope: channel.targetScope
+        ? {
+            type: channel.targetScope.type,
+            departmentIds: channel.targetScope.departmentIds?.map((id: any) => id.toString()) || [],
+            courseIds: channel.targetScope.courseIds?.map((id: any) => id.toString()) || [],
+            semesterIds: channel.targetScope.semesterIds?.map((id: any) => id.toString()) || [],
+            sectionIds: channel.targetScope.sectionIds?.map((id: any) => id.toString()) || [],
+            departmentNames: channel.targetScope.departmentNames || [],
+            courseNames: channel.targetScope.courseNames || [],
+            semesterNames: channel.targetScope.semesterNames || [],
+            sectionNames: channel.targetScope.sectionNames || [],
+            label: channel.targetScope.label || "All Students",
+          }
+        : undefined,
+      targetScopeLabel: channel.targetScope?.label || undefined,
       createdAt: channel.createdAt.toISOString(),
       updatedAt: channel.updatedAt.toISOString(),
     },

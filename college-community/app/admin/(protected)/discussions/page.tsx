@@ -3,6 +3,7 @@ import {
   getAdminChannelMessages,
   getClubsForChannelAssignment,
 } from "@/app/actions/admin-chat";
+import { getAcademicScopeOptions } from "@/app/actions/audience-scope";
 import DiscussionModeration from "@/components/admin/DiscussionModeration";
 
 export const metadata = {
@@ -11,9 +12,10 @@ export const metadata = {
 };
 
 export default async function AdminDiscussionsPage() {
-  const [channels, clubs] = await Promise.all([
+  const [channels, clubs, departments] = await Promise.all([
     getAdminAllChannels(),
     getClubsForChannelAssignment(),
+    getAcademicScopeOptions(),
   ]);
 
   const initialMessages =
@@ -36,6 +38,7 @@ export default async function AdminDiscussionsPage() {
         initialChannels={channels}
         initialMessages={initialMessages}
         availableClubs={clubs}
+        departments={departments}
       />
     </div>
   );

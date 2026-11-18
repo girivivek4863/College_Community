@@ -7,6 +7,7 @@ import Message from "@/models/Message";
 import Club from "@/models/Club";
 import Student from "@/models/Student";
 import { ChannelData, ChannelType, MessageData } from "@/types/chat";
+import { buildStudentScopeFilter } from "@/lib/audience";
 
 /**
  * Fetch all channels accessible to the currently authenticated student:
@@ -33,9 +34,25 @@ export async function getAccessibleChannels(): Promise<ChannelData[]> {
       });
     }
 
-    // 2. Resolve student's cohort / branch / semester
+    // 2. Resolve student's academic mapping & cohort
     const student = await Student.findOne({ clerkId: userId }).lean();
     if (student) {
+      // 2a. Granular Target Audience Scope matching for "Targeted Academic Group" channels
+      const scopeConditions = buildStudentScopeFilter({
+        departmentId: student.departmentId?.toString(),
+        courseId: student.courseId?.toString(),
+        semesterId: student.semesterId?.toString(),
+        sectionId: student.sectionId?.toString(),
+      });
+
+      if (scopeConditions.length > 0) {
+        accessibleQuery.push({
+          type: { $in: ["Targeted Academic Group", "Cohort"] },
+          $or: scopeConditions,
+        });
+      }
+
+      // 2b. Legacy fallback for old Cohort channels using associatedId
       const cohortFilters: string[] = [];
       if (student.branch) cohortFilters.push(student.branch.trim());
       if (student.yearOrSemester) cohortFilters.push(student.yearOrSemester.trim());
@@ -60,6 +77,21 @@ export async function getAccessibleChannels(): Promise<ChannelData[]> {
     type: c.type as ChannelType,
     associatedId: c.associatedId || undefined,
     description: c.description || "",
+    targetScope: c.targetScope
+      ? {
+          type: c.targetScope.type,
+          departmentIds: c.targetScope.departmentIds?.map((id: any) => id.toString()) || [],
+          courseIds: c.targetScope.courseIds?.map((id: any) => id.toString()) || [],
+          semesterIds: c.targetScope.semesterIds?.map((id: any) => id.toString()) || [],
+          sectionIds: c.targetScope.sectionIds?.map((id: any) => id.toString()) || [],
+          departmentNames: c.targetScope.departmentNames || [],
+          courseNames: c.targetScope.courseNames || [],
+          semesterNames: c.targetScope.semesterNames || [],
+          sectionNames: c.targetScope.sectionNames || [],
+          label: c.targetScope.label || "All Students",
+        }
+      : undefined,
+    targetScopeLabel: c.targetScope?.label || undefined,
     createdAt: c.createdAt ? new Date(c.createdAt).toISOString() : new Date().toISOString(),
     updatedAt: c.updatedAt ? new Date(c.updatedAt).toISOString() : new Date().toISOString(),
   }));
