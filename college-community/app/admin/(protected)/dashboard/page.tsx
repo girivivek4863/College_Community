@@ -1,9 +1,12 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { dbConnect } from "@/lib/db/connect";
 import Department from "@/models/Department";
 import Course from "@/models/Course";
 import Semester from "@/models/Semester";
 import Section from "@/models/Section";
+
+export const instant = false;
 
 export const metadata = { title: "Dashboard — College Admin" };
 
@@ -55,6 +58,7 @@ function StatCard({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function AdminDashboardPage() {
+  await connection();
   await dbConnect();
 
   // Fetch all counts in parallel — no sequential waterfall

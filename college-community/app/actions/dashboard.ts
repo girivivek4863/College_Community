@@ -18,6 +18,12 @@ export interface DashboardStudentInfo {
   yearOrSemester: string;
   avatar?: string;
   isOnboarded: boolean;
+  departmentId?: string;
+  courseId?: string;
+  semesterId?: string;
+  sectionId?: string;
+  sectionName?: string;
+  cohortKey?: string;
 }
 
 export interface DashboardDepartmentInfo {
@@ -75,32 +81,15 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
     return null;
   }
 
-  const student: DashboardStudentInfo = {
-    id: studentDoc._id.toString(),
-    clerkId: studentDoc.clerkId,
-    name: studentDoc.name,
-    email: studentDoc.email,
-    rollNumber: studentDoc.rollNumber || "Not Assigned",
-    branch: studentDoc.branch || "General",
-    yearOrSemester: studentDoc.yearOrSemester || "Semester 1",
-    avatar: studentDoc.avatar,
-    isOnboarded: !!studentDoc.isOnboarded,
-  };
-
   // 2. Resolve Department
   let departmentDoc: any = null;
-
   if (studentDoc.departmentId) {
     departmentDoc = await Department.findById(studentDoc.departmentId).lean();
   }
-
   if (!departmentDoc && studentDoc.branch) {
-    // Exact or case-insensitive match on branch name
     departmentDoc = await Department.findOne({
       name: { $regex: new RegExp(`^${studentDoc.branch.trim()}$`, "i") },
     }).lean();
-
-    // Partial keyword fallback (e.g., "Computer Science" in "Computer Science & Engineering")
     if (!departmentDoc) {
       const firstKeyword = studentDoc.branch.trim().split(" ")[0];
       if (firstKeyword && firstKeyword.length > 2) {
@@ -111,6 +100,65 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
     }
   }
 
+  // 3. Resolve Course
+  let courseDoc: any = null;
+  if (studentDoc.courseId) {
+    courseDoc = await Course.findById(studentDoc.courseId).lean();
+  } else if (departmentDoc && studentDoc.branch) {
+    courseDoc = await Course.findOne({
+      departmentId: departmentDoc._id,
+      name: { $regex: new RegExp(`^${studentDoc.branch.trim()}$`, "i") },
+    }).lean();
+  }
+
+  // 4. Resolve Semester
+  let semesterDoc: any = null;
+  if (studentDoc.semesterId) {
+    semesterDoc = await Semester.findById(studentDoc.semesterId).lean();
+  } else if (courseDoc) {
+    const semMatch = studentDoc.yearOrSemester?.match(/\d+/);
+    const num = semMatch ? parseInt(semMatch[0], 10) : 1;
+    semesterDoc = await Semester.findOne({
+      courseId: courseDoc._id,
+      number: num,
+    }).lean();
+  }
+
+  // 5. Resolve Section
+  let sectionDoc: any = null;
+  if (studentDoc.sectionId) {
+    sectionDoc = await Section.findById(studentDoc.sectionId).lean();
+  }
+
+  // 6. Build Canonical cohortKey (e.g. "BTech > CSE > Semester 5 > Section E")
+  let cohortKey: string | undefined = undefined;
+  if (departmentDoc && courseDoc && semesterDoc && sectionDoc) {
+    const secName = sectionDoc.name?.startsWith("Section ")
+      ? sectionDoc.name
+      : `Section ${sectionDoc.name}`;
+    cohortKey = `${departmentDoc.name} > ${courseDoc.name} > ${semesterDoc.name} > ${secName}`;
+  } else if (departmentDoc && courseDoc && semesterDoc) {
+    cohortKey = `${departmentDoc.name} > ${courseDoc.name} > ${semesterDoc.name}`;
+  }
+
+  const student: DashboardStudentInfo = {
+    id: studentDoc._id.toString(),
+    clerkId: studentDoc.clerkId,
+    name: studentDoc.name,
+    email: studentDoc.email,
+    rollNumber: studentDoc.rollNumber || "Not Assigned",
+    branch: courseDoc?.name || studentDoc.branch || "General",
+    yearOrSemester: semesterDoc?.name || studentDoc.yearOrSemester || "Semester 1",
+    avatar: studentDoc.avatar,
+    isOnboarded: !!studentDoc.isOnboarded,
+    departmentId: studentDoc.departmentId ? studentDoc.departmentId.toString() : departmentDoc?._id?.toString(),
+    courseId: studentDoc.courseId ? studentDoc.courseId.toString() : courseDoc?._id?.toString(),
+    semesterId: studentDoc.semesterId ? studentDoc.semesterId.toString() : semesterDoc?._id?.toString(),
+    sectionId: studentDoc.sectionId ? studentDoc.sectionId.toString() : sectionDoc?._id?.toString(),
+    sectionName: sectionDoc?.name,
+    cohortKey,
+  };
+
   const department: DashboardDepartmentInfo | null = departmentDoc
     ? {
         id: departmentDoc._id.toString(),
@@ -118,7 +166,7 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
       }
     : null;
 
-  // 3. Resolve Courses under this Department
+  // 7. Resolve Courses under this Department
   let courses: DashboardCourseInfo[] = [];
   const courseIdMap = new Map<string, string>();
 
@@ -137,8 +185,7 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
     });
   }
 
-  // 4. Resolve Current Semester & Sections
-  // Parse numeric semester from yearOrSemester (e.g. "Semester 3 (2nd Year)" -> 3)
+  // 8. Resolve Current Semester & Sections
   const semMatch = student.yearOrSemester.match(/\d+/);
   const currentSemesterNumber = semMatch ? parseInt(semMatch[0], 10) : 1;
 
@@ -173,6 +220,11 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
           courseName,
         };
       });
+
+      // If student has a specific section, place it first in the list
+      if (student.sectionId) {
+        sections.sort((a, b) => (a.id === student.sectionId ? -1 : b.id === student.sectionId ? 1 : 0));
+      }
     }
   }
 

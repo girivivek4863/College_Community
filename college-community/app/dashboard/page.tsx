@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -9,12 +10,15 @@ import AnnouncementsWidget from "@/components/student/AnnouncementsWidget";
 import QuickActionsWidget from "@/components/student/QuickActionsWidget";
 import TodayTimetableWidget from "@/components/student/TodayTimetableWidget";
 
+export const instant = false;
+
 export const metadata = {
   title: "Student Dashboard — GEHU Bhimtal College Community",
   description: "Your personalized campus portal with academic overview and announcements.",
 };
 
 export default async function StudentDashboardPage() {
+  await connection();
   const { userId } = await auth();
 
   if (!userId) {
@@ -36,9 +40,12 @@ export default async function StudentDashboardPage() {
     getStudentAnnouncements(student.branch),
     getStudentResourceCounts(student.branch, student.yearOrSemester),
     getStudentTodayTimetable({
+      sectionId: student.sectionId,
+      departmentId: student.departmentId,
+      cohortKey: student.cohortKey,
       branch: student.branch,
       yearOrSemester: student.yearOrSemester,
-      sectionName: sections[0]?.name,
+      sectionName: student.sectionName || sections[0]?.name,
     }),
   ]);
 
@@ -148,9 +155,12 @@ export default async function StudentDashboardPage() {
           <div className="xl:col-span-3">
             <TodayTimetableWidget
               initialData={timetableData}
+              sectionId={student.sectionId}
+              departmentId={student.departmentId}
+              cohortKey={student.cohortKey}
               branch={student.branch}
               yearOrSemester={student.yearOrSemester}
-              sectionName={sections[0]?.name}
+              sectionName={student.sectionName || sections[0]?.name}
             />
           </div>
 
