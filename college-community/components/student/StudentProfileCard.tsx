@@ -17,6 +17,8 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
   // Avatar and ID Card states
   const [avatarPreview, setAvatarPreview] = useState<string>(initialProfile.avatar || "");
   const [idCardPreview, setIdCardPreview] = useState<string>(initialProfile.idCardUrl || "");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [idCardFile, setIdCardFile] = useState<File | null>(null);
   const [isViewingIdCard, setIsViewingIdCard] = useState(false);
 
   // Form states - Contact Info
@@ -75,18 +77,15 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      setFeedback({ type: "error", message: "Profile photo size must be less than 2MB." });
+    if (file.size > 5 * 1024 * 1024) {
+      setFeedback({ type: "error", message: "Profile photo size must be less than 5MB." });
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const base64 = reader.result as string;
-      setAvatarPreview(base64);
-      setFeedback({ type: "success", message: "Profile image selected. Click 'Save Changes' to apply." });
-    };
-    reader.readAsDataURL(file);
+    // Keep File for FormData upload and use ObjectURL for preview (no base64 overhead)
+    setAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
+    setFeedback({ type: "success", message: "Profile image selected. Click 'Save Changes' to upload to Cloudinary." });
   };
 
   // Handle University ID Card file selection
@@ -94,21 +93,18 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 3 * 1024 * 1024) {
-      setFeedback({ type: "error", message: "ID card document size must be less than 3MB." });
+    if (file.size > 10 * 1024 * 1024) {
+      setFeedback({ type: "error", message: "ID card document size must be less than 10MB." });
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const base64 = reader.result as string;
-      setIdCardPreview(base64);
-      setFeedback({
-        type: "success",
-        message: "University ID card attached. This document will be saved in your profile for administrator verification.",
-      });
-    };
-    reader.readAsDataURL(file);
+    // Keep File for FormData upload and use ObjectURL for preview (no base64 overhead)
+    setIdCardFile(file);
+    setIdCardPreview(URL.createObjectURL(file));
+    setFeedback({
+      type: "success",
+      message: "University ID card attached. Click 'Save Changes' to upload to Cloudinary for administrator verification.",
+    });
   };
 
   // When semester changes during edit, dynamically load sections for that semester
@@ -135,34 +131,36 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     setFeedback(null);
 
     startTransition(async () => {
-      const res = await updateStudentProfile({
-        mobileNumber: mobileNumber.trim(),
-        personalEmail: personalEmail.trim(),
-        officialEmail: officialEmail.trim(),
-        dob: dob.trim(),
-        gender: gender.trim(),
-        bloodGroup: bloodGroup.trim(),
-        studentId: studentId.trim(),
-        universityRollNo: universityRollNo.trim(),
-        classRollNo: classRollNo.trim(),
-        avatar: avatarPreview || undefined,
-        idCardUrl: idCardPreview || undefined,
-        semesterId: selectedSemesterId || undefined,
-        sectionId: selectedSectionId || undefined,
-      });
+      // Build FormData payload for Cloudinary file uploads
+      const formData = new FormData();
+      formData.append("mobileNumber", mobileNumber.trim());
+      formData.append("personalEmail", personalEmail.trim());
+      formData.append("officialEmail", officialEmail.trim());
+      formData.append("dob", dob.trim());
+      formData.append("gender", gender.trim());
+      formData.append("bloodGroup", bloodGroup.trim());
+      formData.append("studentId", studentId.trim());
+      formData.append("universityRollNo", universityRollNo.trim());
+      formData.append("classRollNo", classRollNo.trim());
+      if (selectedSemesterId) formData.append("semesterId", selectedSemesterId);
+      if (selectedSectionId) formData.append("sectionId", selectedSectionId);
+      if (avatarFile) formData.append("avatarFile", avatarFile);
+      if (idCardFile) formData.append("idCardFile", idCardFile);
+
+      const res = await updateStudentProfile(formData);
 
       if (res.success) {
         setFeedback({ type: "success", message: res.message });
         setIsEditing(false);
 
-        // Update local state display
+        // Update local state display with Cloudinary secure_urls
         const updatedSem = initialProfile.availableSemesters.find((s) => s.id === selectedSemesterId);
         const updatedSec = sectionsList.find((s) => s.id === selectedSectionId);
 
         setProfile((prev) => ({
           ...prev,
-          avatar: avatarPreview || prev.avatar,
-          idCardUrl: idCardPreview || prev.idCardUrl,
+          avatar: res.avatar || prev.avatar,
+          idCardUrl: res.idCardUrl || prev.idCardUrl,
           mobileNumber: mobileNumber.trim(),
           personalEmail: personalEmail.trim(),
           officialEmail: officialEmail.trim(),
@@ -176,6 +174,9 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
           semester: updatedSem ? { id: updatedSem.id, name: updatedSem.name } : prev.semester,
           section: updatedSec ? { id: updatedSec.id, name: updatedSec.name } : prev.section,
         }));
+
+        setAvatarFile(null);
+        setIdCardFile(null);
       } else {
         setFeedback({ type: "error", message: res.message });
       }
@@ -187,6 +188,8 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     // Reset to last saved profile values
     setAvatarPreview(profile.avatar || "");
     setIdCardPreview(profile.idCardUrl || "");
+    setAvatarFile(null);
+    setIdCardFile(null);
     setMobileNumber(profile.mobileNumber || "");
     setPersonalEmail(profile.personalEmail || "");
     setOfficialEmail(profile.officialEmail || profile.email || "");

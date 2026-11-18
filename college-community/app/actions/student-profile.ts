@@ -9,6 +9,7 @@ import Department from "@/models/Department";
 import Course from "@/models/Course";
 import Semester from "@/models/Semester";
 import Section from "@/models/Section";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 
 export interface StudentProfileData {
   id: string;
@@ -146,7 +147,7 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
   };
 }
 
-export async function updateStudentProfile(formData: {
+export interface UpdateProfileInput {
   mobileNumber?: string;
   semesterId?: string;
   sectionId?: string;
@@ -160,7 +161,11 @@ export async function updateStudentProfile(formData: {
   classRollNo?: string;
   personalEmail?: string;
   officialEmail?: string;
-}): Promise<{ success: boolean; message: string }> {
+}
+
+export async function updateStudentProfile(
+  input: FormData | UpdateProfileInput
+): Promise<{ success: boolean; message: string; idCardUrl?: string; avatar?: string }> {
   const { userId } = await auth();
   if (!userId) {
     return { success: false, message: "Unauthorized. Please sign in." };
@@ -173,70 +178,149 @@ export async function updateStudentProfile(formData: {
     return { success: false, message: "Student record not found." };
   }
 
-  // Update Contact Info
-  if (formData.mobileNumber !== undefined) {
-    student.mobileNumber = formData.mobileNumber.trim();
-  }
-  if (formData.personalEmail !== undefined) {
-    student.personalEmail = formData.personalEmail.trim().toLowerCase();
-  }
-  if (formData.officialEmail !== undefined) {
-    student.officialEmail = formData.officialEmail.trim().toLowerCase();
-  }
+  let mobileNumber: string | undefined;
+  let personalEmail: string | undefined;
+  let officialEmail: string | undefined;
+  let dob: string | undefined;
+  let gender: string | undefined;
+  let bloodGroup: string | undefined;
+  let studentId: string | undefined;
+  let universityRollNo: string | undefined;
+  let classRollNo: string | undefined;
+  let semesterId: string | undefined;
+  let sectionId: string | undefined;
+  let avatarUrl: string | undefined;
+  let idCardUrl: string | undefined;
 
-  // Update Personal Info
-  if (formData.dob !== undefined) {
-    student.dob = formData.dob.trim();
-  }
-  if (formData.gender !== undefined) {
-    student.gender = formData.gender.trim();
-  }
-  if (formData.bloodGroup !== undefined) {
-    student.bloodGroup = formData.bloodGroup.trim();
-  }
-  if (formData.studentId !== undefined) {
-    student.studentId = formData.studentId.trim();
-  }
-  if (formData.universityRollNo !== undefined) {
-    const formattedRoll = formData.universityRollNo.trim().toUpperCase();
-    student.universityRollNo = formattedRoll;
-    student.rollNumber = formattedRoll; // keep synced
-  }
-  if (formData.classRollNo !== undefined) {
-    student.classRollNo = formData.classRollNo.trim();
-  }
+  try {
+    if (input instanceof FormData) {
+      mobileNumber = (input.get("mobileNumber") as string) || undefined;
+      personalEmail = (input.get("personalEmail") as string) || undefined;
+      officialEmail = (input.get("officialEmail") as string) || undefined;
+      dob = (input.get("dob") as string) || undefined;
+      gender = (input.get("gender") as string) || undefined;
+      bloodGroup = (input.get("bloodGroup") as string) || undefined;
+      studentId = (input.get("studentId") as string) || undefined;
+      universityRollNo = (input.get("universityRollNo") as string) || undefined;
+      classRollNo = (input.get("classRollNo") as string) || undefined;
+      semesterId = (input.get("semesterId") as string) || undefined;
+      sectionId = (input.get("sectionId") as string) || undefined;
+      avatarUrl = (input.get("avatar") as string) || undefined;
+      idCardUrl = (input.get("idCardUrl") as string) || undefined;
 
-  // Update Avatar and ID Card Document
-  if (formData.avatar !== undefined) {
-    student.avatar = formData.avatar;
-  }
-  if (formData.idCardUrl !== undefined) {
-    student.idCardUrl = formData.idCardUrl;
-  }
+      // Check for attached ID Card File -> Upload to Cloudinary
+      const idCardFile = input.get("idCardFile") as File | null;
+      if (idCardFile && idCardFile.size > 0) {
+        const buffer = Buffer.from(await idCardFile.arrayBuffer());
+        const uploadResult = await uploadToCloudinary(buffer, {
+          folder: "college-community/student-id-cards",
+          filename: `id_card_${student.rollNumber || student._id.toString()}_${idCardFile.name}`,
+          mimeType: idCardFile.type,
+        });
+        idCardUrl = uploadResult.secure_url;
+      }
 
-  // Update Semester Progression if provided
-  if (formData.semesterId && mongoose.Types.ObjectId.isValid(formData.semesterId)) {
-    const semDoc = await Semester.findById(formData.semesterId);
-    if (semDoc) {
-      student.semesterId = semDoc._id as mongoose.Types.ObjectId;
-      student.yearOrSemester = semDoc.name || `Semester ${semDoc.number || 1}`;
+      // Check for attached Avatar File -> Upload to Cloudinary
+      const avatarFile = input.get("avatarFile") as File | null;
+      if (avatarFile && avatarFile.size > 0) {
+        const buffer = Buffer.from(await avatarFile.arrayBuffer());
+        const uploadResult = await uploadToCloudinary(buffer, {
+          folder: "college-community/student-avatars",
+          filename: `avatar_${student.rollNumber || student._id.toString()}_${avatarFile.name}`,
+          mimeType: avatarFile.type,
+          resource_type: "image",
+        });
+        avatarUrl = uploadResult.secure_url;
+      }
+    } else {
+      mobileNumber = input.mobileNumber;
+      personalEmail = input.personalEmail;
+      officialEmail = input.officialEmail;
+      dob = input.dob;
+      gender = input.gender;
+      bloodGroup = input.bloodGroup;
+      studentId = input.studentId;
+      universityRollNo = input.universityRollNo;
+      classRollNo = input.classRollNo;
+      semesterId = input.semesterId;
+      sectionId = input.sectionId;
+      avatarUrl = input.avatar;
+      idCardUrl = input.idCardUrl;
     }
-  }
 
-  // Update Section if provided
-  if (formData.sectionId && mongoose.Types.ObjectId.isValid(formData.sectionId)) {
-    const secDoc = await Section.findById(formData.sectionId);
-    if (secDoc) {
-      student.sectionId = secDoc._id as mongoose.Types.ObjectId;
+    // Update Contact Info
+    if (mobileNumber !== undefined) {
+      student.mobileNumber = mobileNumber.trim();
     }
+    if (personalEmail !== undefined) {
+      student.personalEmail = personalEmail.trim().toLowerCase();
+    }
+    if (officialEmail !== undefined) {
+      student.officialEmail = officialEmail.trim().toLowerCase();
+    }
+
+    // Update Personal Info
+    if (dob !== undefined) {
+      student.dob = dob.trim();
+    }
+    if (gender !== undefined) {
+      student.gender = gender.trim();
+    }
+    if (bloodGroup !== undefined) {
+      student.bloodGroup = bloodGroup.trim();
+    }
+    if (studentId !== undefined) {
+      student.studentId = studentId.trim();
+    }
+    if (universityRollNo !== undefined) {
+      const formattedRoll = universityRollNo.trim().toUpperCase();
+      student.universityRollNo = formattedRoll;
+      student.rollNumber = formattedRoll; // keep synced
+    }
+    if (classRollNo !== undefined) {
+      student.classRollNo = classRollNo.trim();
+    }
+
+    // Update Avatar and ID Card Document
+    if (avatarUrl !== undefined) {
+      student.avatar = avatarUrl;
+    }
+    if (idCardUrl !== undefined) {
+      student.idCardUrl = idCardUrl;
+    }
+
+    // Update Semester Progression if provided
+    if (semesterId && mongoose.Types.ObjectId.isValid(semesterId)) {
+      const semDoc = await Semester.findById(semesterId);
+      if (semDoc) {
+        student.semesterId = semDoc._id as mongoose.Types.ObjectId;
+        student.yearOrSemester = semDoc.name || `Semester ${semDoc.number || 1}`;
+      }
+    }
+
+    // Update Section if provided
+    if (sectionId && mongoose.Types.ObjectId.isValid(sectionId)) {
+      const secDoc = await Section.findById(sectionId);
+      if (secDoc) {
+        student.sectionId = secDoc._id as mongoose.Types.ObjectId;
+      }
+    }
+
+    await student.save();
+
+    revalidatePath("/dashboard/profile");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/settings");
+
+    return {
+      success: true,
+      message: "Profile details updated successfully.",
+      idCardUrl: student.idCardUrl,
+      avatar: student.avatar,
+    };
+  } catch (error: any) {
+    console.error("[Student Profile] Update error:", error);
+    return { success: false, message: error?.message || "Failed to update profile details." };
   }
-
-  await student.save();
-
-  revalidatePath("/dashboard/profile");
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/settings");
-
-  return { success: true, message: "Profile details updated successfully." };
 }
 

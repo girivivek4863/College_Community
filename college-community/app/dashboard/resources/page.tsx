@@ -158,7 +158,7 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
 
                 <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
                   <a
-                    href={item.fileUrl}
+                    href={item.fileUrl.includes("res.cloudinary.com") ? `/api/resources/${item.id}/view` : item.fileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition"
@@ -170,7 +170,7 @@ export default async function StudentResourcesPage({ searchParams }: ResourcesPa
                   </a>
 
                   <a
-                    href={item.fileUrl}
+                    href={item.fileUrl.includes("res.cloudinary.com") ? `/api/resources/${item.id}/view?download=true` : item.fileUrl}
                     download
                     target="_blank"
                     rel="noopener noreferrer"

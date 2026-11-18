@@ -8,6 +8,7 @@ import Resource, { ResourceType } from "@/models/Resource";
 import mongoose from "mongoose";
 import type { TargetScope } from "@/types/audience";
 import { buildTargetScope, type ScopeFormValues } from "@/lib/audience";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 
 // ─── Security Check Helper ────────────────────────────────────────────────────
 
@@ -87,34 +88,82 @@ export async function getAdminResources(): Promise<AdminResourceItem[]> {
   }));
 }
 
-export async function createResource(data: ResourceFormData) {
+export async function createResource(input: FormData | ResourceFormData) {
   await requireAdmin();
 
-  if (!data.title?.trim()) {
-    return { success: false, message: "Resource title is required." };
-  }
-  if (!data.fileUrl?.trim()) {
-    return { success: false, message: "File URL or document link is required." };
-  }
-
-  const validTypes: ResourceType[] = ["Syllabus", "Academic Calendar", "Notes", "PYQ"];
-  if (!validTypes.includes(data.resourceType)) {
-    return { success: false, message: "Invalid resource type selected." };
-  }
+  let title = "";
+  let resourceType: ResourceType = "Syllabus";
+  let fileUrl = "";
+  let scope: ScopeFormValues | undefined;
+  let targetCohort: string | undefined;
 
   try {
+    if (input instanceof FormData) {
+      title = (input.get("title") as string) || "";
+      resourceType = (input.get("resourceType") as ResourceType) || "Syllabus";
+      fileUrl = (input.get("fileUrl") as string) || "";
+      targetCohort = (input.get("targetCohort") as string) || undefined;
+
+      const scopeRaw = input.get("scope");
+      if (typeof scopeRaw === "string" && scopeRaw.trim()) {
+        try {
+          scope = JSON.parse(scopeRaw);
+        } catch {
+          scope = undefined;
+        }
+      }
+
+      const fileEntry = input.get("file");
+      if (
+        fileEntry &&
+        typeof fileEntry === "object" &&
+        "arrayBuffer" in fileEntry &&
+        (fileEntry as File).size > 0
+      ) {
+        const file = fileEntry as File;
+        console.log(`[Admin Resource] Received binary file for creation: ${file.name} (${file.size} bytes, type: ${file.type})`);
+        const arrayBuffer = await file.arrayBuffer();
+        const fileBuffer = Buffer.from(arrayBuffer);
+        const uploadResult = await uploadToCloudinary(fileBuffer, {
+          folder: "college-community/academic-resources",
+          filename: file.name,
+          mimeType: file.type || "application/pdf",
+        });
+        fileUrl = uploadResult.secure_url;
+        console.log(`[Admin Resource] Resource file saved to Cloudinary: ${fileUrl}`);
+      }
+    } else {
+      title = input.title;
+      resourceType = input.resourceType;
+      fileUrl = input.fileUrl;
+      scope = input.scope;
+      targetCohort = input.targetCohort;
+    }
+
+    if (!title.trim()) {
+      return { success: false, message: "Resource title is required." };
+    }
+    if (!fileUrl.trim()) {
+      return { success: false, message: "File attachment or document link is required." };
+    }
+
+    const validTypes: ResourceType[] = ["Syllabus", "Academic Calendar", "Notes", "PYQ"];
+    if (!validTypes.includes(resourceType)) {
+      return { success: false, message: "Invalid resource type selected." };
+    }
+
     await dbConnect();
 
     // Determine targetScope & legacy targetCohort
     let targetScope: TargetScope;
-    let targetCohort = "all";
+    let finalTargetCohort = "all";
 
-    if (data.scope) {
-      targetScope = buildTargetScope(data.scope);
-      targetCohort = targetScope.type === "COLLEGE_WIDE" ? "all" : (targetScope.label || "all");
+    if (scope) {
+      targetScope = buildTargetScope(scope);
+      finalTargetCohort = targetScope.type === "COLLEGE_WIDE" ? "all" : (targetScope.label || "all");
     } else {
-      const cohort = data.targetCohort?.trim() || "all";
-      targetCohort = cohort;
+      const cohort = targetCohort?.trim() || "all";
+      finalTargetCohort = cohort;
       targetScope = {
         type: cohort === "all" ? "COLLEGE_WIDE" : "DEPARTMENT_WIDE",
         label: cohort === "all" ? "All Students" : cohort,
@@ -122,11 +171,11 @@ export async function createResource(data: ResourceFormData) {
     }
 
     const created = await Resource.create({
-      title: data.title.trim(),
-      resourceType: data.resourceType,
-      fileUrl: data.fileUrl.trim(),
+      title: title.trim(),
+      resourceType,
+      fileUrl: fileUrl.trim(),
       targetScope,
-      targetCohort,
+      targetCohort: finalTargetCohort,
     });
 
     revalidatePath("/admin/resources");
@@ -135,8 +184,9 @@ export async function createResource(data: ResourceFormData) {
 
     return {
       success: true,
-      message: `${data.resourceType} uploaded successfully.`,
+      message: `${resourceType} uploaded successfully to Cloudinary.`,
       id: created._id.toString(),
+      fileUrl: created.fileUrl,
     };
   } catch (error: any) {
     console.error("[Admin Resource] Create error:", error);
@@ -144,32 +194,84 @@ export async function createResource(data: ResourceFormData) {
   }
 }
 
-export async function updateResource(id: string, data: ResourceFormData) {
+export async function updateResource(id: string, input: FormData | ResourceFormData) {
   await requireAdmin();
 
   if (!mongoose.Types.ObjectId.isValid(id)) {
     return { success: false, message: "Invalid resource ID." };
   }
-  if (!data.title?.trim() || !data.fileUrl?.trim()) {
-    return { success: false, message: "Title and File URL are required." };
-  }
+
+  let title = "";
+  let resourceType: ResourceType = "Syllabus";
+  let fileUrl = "";
+  let scope: ScopeFormValues | undefined;
+  let targetCohort: string | undefined;
 
   try {
+    if (input instanceof FormData) {
+      title = (input.get("title") as string) || "";
+      resourceType = (input.get("resourceType") as ResourceType) || "Syllabus";
+      fileUrl = (input.get("fileUrl") as string) || "";
+      targetCohort = (input.get("targetCohort") as string) || undefined;
+
+      const scopeRaw = input.get("scope");
+      if (typeof scopeRaw === "string" && scopeRaw.trim()) {
+        try {
+          scope = JSON.parse(scopeRaw);
+        } catch {
+          scope = undefined;
+        }
+      }
+
+      const fileEntry = input.get("file");
+      if (
+        fileEntry &&
+        typeof fileEntry === "object" &&
+        "arrayBuffer" in fileEntry &&
+        (fileEntry as File).size > 0
+      ) {
+        const file = fileEntry as File;
+        console.log(`[Admin Resource] Received binary file for creation: ${file.name} (${file.size} bytes, type: ${file.type})`);
+        const arrayBuffer = await file.arrayBuffer();
+        const fileBuffer = Buffer.from(arrayBuffer);
+        const uploadResult = await uploadToCloudinary(fileBuffer, {
+          folder: "college-community/academic-resources",
+          filename: file.name,
+          mimeType: file.type || "application/pdf",
+        });
+        fileUrl = uploadResult.secure_url;
+        console.log(`[Admin Resource] Resource file saved to Cloudinary: ${fileUrl}`);
+      }
+    } else {
+      title = input.title;
+      resourceType = input.resourceType;
+      fileUrl = input.fileUrl;
+      scope = input.scope;
+      targetCohort = input.targetCohort;
+    }
+
+    if (!title.trim()) {
+      return { success: false, message: "Title is required." };
+    }
+
     await dbConnect();
 
     let updateFields: any = {
-      title: data.title.trim(),
-      resourceType: data.resourceType,
-      fileUrl: data.fileUrl.trim(),
+      title: title.trim(),
+      resourceType,
     };
 
-    if (data.scope) {
-      const targetScope = buildTargetScope(data.scope);
-      const targetCohort = targetScope.type === "COLLEGE_WIDE" ? "all" : (targetScope.label || "all");
+    if (fileUrl.trim()) {
+      updateFields.fileUrl = fileUrl.trim();
+    }
+
+    if (scope) {
+      const targetScope = buildTargetScope(scope);
+      const computedCohort = targetScope.type === "COLLEGE_WIDE" ? "all" : (targetScope.label || "all");
       updateFields.targetScope = targetScope;
-      updateFields.targetCohort = targetCohort;
-    } else if (data.targetCohort !== undefined) {
-      updateFields.targetCohort = data.targetCohort.trim() || "all";
+      updateFields.targetCohort = computedCohort;
+    } else if (targetCohort !== undefined) {
+      updateFields.targetCohort = targetCohort.trim() || "all";
     }
 
     const updated = await Resource.findByIdAndUpdate(
@@ -186,7 +288,11 @@ export async function updateResource(id: string, data: ResourceFormData) {
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/resources");
 
-    return { success: true, message: "Resource updated successfully." };
+    return {
+      success: true,
+      message: "Resource updated successfully.",
+      fileUrl: updated.fileUrl,
+    };
   } catch (error: any) {
     console.error("[Admin Resource] Update error:", error);
     return { success: false, message: error?.message || "Failed to update resource." };

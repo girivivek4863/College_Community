@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef } from "react";
 import ToastContainer, { ToastMessage } from "@/components/admin/Toast";
 import {
   createResource,
@@ -40,7 +40,9 @@ export default function ResourceManager({ initialResources, departments }: Resou
   const [title, setTitle] = useState("");
   const [resourceType, setResourceType] = useState<ResourceType>("Syllabus");
   const [fileUrl, setFileUrl] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [scopeValues, setScopeValues] = useState<ScopeFormValues>(defaultScope);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const addToast = (message: string, type: "success" | "error" | "info") => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -56,6 +58,8 @@ export default function ResourceManager({ initialResources, departments }: Resou
     setTitle("");
     setResourceType("Syllabus");
     setFileUrl("");
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
     setScopeValues(defaultScope);
   };
 
@@ -64,6 +68,7 @@ export default function ResourceManager({ initialResources, departments }: Resou
     setTitle(item.title);
     setResourceType(item.resourceType);
     setFileUrl(item.fileUrl);
+    setSelectedFile(null);
 
     if (item.targetScope) {
       setScopeValues({
@@ -95,7 +100,7 @@ export default function ResourceManager({ initialResources, departments }: Resou
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Local document file upload fallback
+  // Local document file upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -115,15 +120,11 @@ export default function ResourceManager({ initialResources, departments }: Resou
       setTitle(file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " "));
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === "string") {
-        setFileUrl(reader.result);
-        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-        addToast(`Attached local document: ${file.name} (${sizeMb} MB)`, "info");
-      }
-    };
-    reader.readAsDataURL(file);
+    // Store actual File object (no base64 conversion)
+    setSelectedFile(file);
+    setFileUrl(""); // Clear manual URL when file is attached
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    addToast(`Attached document: ${file.name} (${sizeMb} MB) — ready for upload`, "info");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -133,18 +134,22 @@ export default function ResourceManager({ initialResources, departments }: Resou
       addToast("Resource title is required.", "error");
       return;
     }
-    if (!fileUrl.trim()) {
-      addToast("File URL or document link is required.", "error");
+    if (!selectedFile && !fileUrl.trim()) {
+      addToast("File attachment or document link is required.", "error");
       return;
     }
 
     startTransition(async () => {
-      const payload: ResourceFormData = {
-        title: title.trim(),
-        resourceType,
-        fileUrl: fileUrl.trim(),
-        scope: scopeValues,
-      };
+      // Build FormData payload for Cloudinary upload
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("resourceType", resourceType);
+      if (selectedFile) {
+        formData.append("file", selectedFile);
+      } else {
+        formData.append("fileUrl", fileUrl.trim());
+      }
+      formData.append("scope", JSON.stringify(scopeValues));
 
       const computedLabel =
         scopeValues.departmentNames?.length > 0
@@ -156,16 +161,17 @@ export default function ResourceManager({ initialResources, departments }: Resou
           : "All Students";
 
       if (editingId) {
-        const res = await updateResource(editingId, payload);
+        const res = await updateResource(editingId, formData);
         if (res.success) {
+          const savedUrl = res.fileUrl || fileUrl;
           setResources((prev) =>
             prev.map((r) =>
               r.id === editingId
                 ? {
                     ...r,
-                    title: payload.title,
-                    resourceType: payload.resourceType,
-                    fileUrl: payload.fileUrl,
+                    title: title.trim(),
+                    resourceType,
+                    fileUrl: savedUrl,
                     targetScopeLabel: computedLabel,
                     updatedAt: new Date().toISOString(),
                   }
@@ -178,13 +184,14 @@ export default function ResourceManager({ initialResources, departments }: Resou
           addToast(res.message || "Failed to update resource.", "error");
         }
       } else {
-        const res = await createResource(payload);
+        const res = await createResource(formData);
         if (res.success && res.id) {
+          const savedUrl = res.fileUrl || fileUrl;
           const newItem: AdminResourceItem = {
             id: res.id,
-            title: payload.title,
-            resourceType: payload.resourceType,
-            fileUrl: payload.fileUrl,
+            title: title.trim(),
+            resourceType,
+            fileUrl: savedUrl,
             targetScopeLabel: computedLabel,
             targetCohort: "all",
             createdAt: new Date().toISOString(),
@@ -314,32 +321,54 @@ export default function ResourceManager({ initialResources, departments }: Resou
             {/* File URL or Cloudinary */}
             <div>
               <label htmlFor="res-url" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Document / File Link (Cloudinary, Drive, PDF) <span className="text-red-500">*</span>
+                Document / File Link (Cloudinary, Drive, PDF) {!selectedFile && <span className="text-red-500">*</span>}
               </label>
               <input
                 id="res-url"
                 type="text"
-                required
-                placeholder="https://res.cloudinary.com/... or Google Drive URL"
+                required={!selectedFile}
+                placeholder={selectedFile ? "Using attached file below..." : "https://res.cloudinary.com/... or Google Drive URL"}
                 value={fileUrl}
-                onChange={(e) => setFileUrl(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+                onChange={(e) => {
+                  setFileUrl(e.target.value);
+                  if (e.target.value.trim()) setSelectedFile(null);
+                }}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 disabled:bg-gray-100"
                 disabled={isPending}
               />
             </div>
 
-            {/* Local File Selector Fallback */}
+            {/* Local File Selector (Cloudinary Upload) */}
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Or Attach Local PDF / Document
+                Or Attach Local PDF / Document (Cloudinary)
               </label>
               <input
+                ref={fileInputRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
                 onChange={handleFileUpload}
                 className="w-full text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
                 disabled={isPending}
               />
+              {selectedFile && (
+                <div className="mt-2 flex items-center justify-between px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-100 text-xs text-indigo-700">
+                  <span className="truncate font-medium">
+                    📄 {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="text-indigo-400 hover:text-red-600 font-bold ml-2 text-sm"
+                    title="Remove attachment"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -407,7 +436,7 @@ export default function ResourceManager({ initialResources, departments }: Resou
                         {item.title}
                       </p>
                       <a
-                        href={item.fileUrl}
+                        href={item.fileUrl.includes("res.cloudinary.com") ? `/api/resources/${item.id}/view` : item.fileUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-indigo-600 hover:underline flex items-center gap-1 mt-0.5"
