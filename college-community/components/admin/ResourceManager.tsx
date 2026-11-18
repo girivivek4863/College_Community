@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useRef } from "react";
+import { useState, useTransition, useRef, useEffect, useMemo } from "react";
 import ToastContainer, { ToastMessage } from "@/components/admin/Toast";
 import {
   createResource,
@@ -9,7 +9,7 @@ import {
   AdminResourceItem,
   ResourceFormData,
 } from "@/app/actions/admin-resources";
-import { ResourceType } from "@/models/Resource";
+import { ResourceType, ExamTerm } from "@/models/Resource";
 import CascadingScopeSelector from "@/components/admin/CascadingScopeSelector";
 import type { AcademicDeptOption } from "@/types/audience";
 import type { ScopeFormValues } from "@/lib/audience";
@@ -17,6 +17,7 @@ import type { ScopeFormValues } from "@/lib/audience";
 interface ResourceManagerProps {
   initialResources: AdminResourceItem[];
   departments: AcademicDeptOption[];
+  initialSubjects?: string[];
 }
 
 const defaultScope: ScopeFormValues = {
@@ -30,19 +31,63 @@ const defaultScope: ScopeFormValues = {
   sectionNames: [],
 };
 
-export default function ResourceManager({ initialResources, departments }: ResourceManagerProps) {
+export default function ResourceManager({
+  initialResources,
+  departments,
+  initialSubjects = [],
+}: ResourceManagerProps) {
   const [resources, setResources] = useState<AdminResourceItem[]>(initialResources);
   const [isPending, startTransition] = useTransition();
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Form state
+  // ── Form State ──
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [resourceType, setResourceType] = useState<ResourceType | "">("");
   const [title, setTitle] = useState("");
-  const [resourceType, setResourceType] = useState<ResourceType>("Syllabus");
+  const [subjectName, setSubjectName] = useState("");
+  const [subjectInput, setSubjectInput] = useState("");
+  const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
+  const [examTerm, setExamTerm] = useState<ExamTerm | "">("");
   const [fileUrl, setFileUrl] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [scopeValues, setScopeValues] = useState<ScopeFormValues>(defaultScope);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const comboboxRef = useRef<HTMLDivElement>(null);
+
+  // Close subject combobox when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (comboboxRef.current && !comboboxRef.current.contains(event.target as Node)) {
+        setIsSubjectDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Compute available distinct subjects
+  const allAvailableSubjects = useMemo(() => {
+    const set = new Set<string>(initialSubjects);
+    resources.forEach((r) => {
+      if (r.subjectName && r.subjectName.trim()) {
+        set.add(r.subjectName.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [initialSubjects, resources]);
+
+  // Filtered subjects based on user search
+  const filteredSubjects = useMemo(() => {
+    const q = subjectInput.trim().toLowerCase();
+    if (!q) return allAvailableSubjects;
+    return allAvailableSubjects.filter((s) => s.toLowerCase().includes(q));
+  }, [allAvailableSubjects, subjectInput]);
+
+  const exactMatchExists = useMemo(() => {
+    const q = subjectInput.trim().toLowerCase();
+    return allAvailableSubjects.some((s) => s.toLowerCase() === q);
+  }, [allAvailableSubjects, subjectInput]);
 
   const addToast = (message: string, type: "success" | "error" | "info") => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -55,8 +100,12 @@ export default function ResourceManager({ initialResources, departments }: Resou
 
   const resetForm = () => {
     setEditingId(null);
+    setResourceType("");
     setTitle("");
-    setResourceType("Syllabus");
+    setSubjectName("");
+    setSubjectInput("");
+    setIsSubjectDropdownOpen(false);
+    setExamTerm("");
     setFileUrl("");
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -65,8 +114,11 @@ export default function ResourceManager({ initialResources, departments }: Resou
 
   const handleEditClick = (item: AdminResourceItem) => {
     setEditingId(item.id);
-    setTitle(item.title);
     setResourceType(item.resourceType);
+    setTitle(item.title);
+    setSubjectName(item.subjectName || "");
+    setSubjectInput(item.subjectName || "");
+    setExamTerm(item.examTerm || "");
     setFileUrl(item.fileUrl);
     setSelectedFile(null);
 
@@ -120,20 +172,57 @@ export default function ResourceManager({ initialResources, departments }: Resou
       setTitle(file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " "));
     }
 
-    // Store actual File object (no base64 conversion)
+    // Store actual File object
     setSelectedFile(file);
     setFileUrl(""); // Clear manual URL when file is attached
     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
     addToast(`Attached document: ${file.name} (${sizeMb} MB) — ready for upload`, "info");
   };
 
+  const handleSelectSubject = (sub: string) => {
+    setSubjectName(sub);
+    setSubjectInput(sub);
+    setIsSubjectDropdownOpen(false);
+  };
+
+  const handleCreateSubject = (newSubject: string) => {
+    const trimmed = newSubject.trim();
+    if (!trimmed) return;
+    setSubjectName(trimmed);
+    setSubjectInput(trimmed);
+    setIsSubjectDropdownOpen(false);
+    addToast(`Subject "${trimmed}" selected.`, "info");
+  };
+
+  const isFormUnlocked = Boolean(resourceType);
+  const isSubjectVisible = resourceType === "Notes" || resourceType === "PYQ";
+  const isExamTermVisible = resourceType === "PYQ";
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!resourceType) {
+      addToast("Please select a Resource Type first.", "error");
+      return;
+    }
 
     if (!title.trim()) {
       addToast("Resource title is required.", "error");
       return;
     }
+
+    const finalSubject = (subjectName || subjectInput).trim();
+
+    if (isSubjectVisible && !finalSubject) {
+      addToast(`Please provide or select a Subject for ${resourceType}.`, "error");
+      return;
+    }
+
+    if (isExamTermVisible && examTerm !== "Mid" && examTerm !== "End") {
+      addToast("Please select an Exam Term ('Mid' or 'End') for PYQ question papers.", "error");
+      return;
+    }
+
     if (!selectedFile && !fileUrl.trim()) {
       addToast("File attachment or document link is required.", "error");
       return;
@@ -144,6 +233,9 @@ export default function ResourceManager({ initialResources, departments }: Resou
       const formData = new FormData();
       formData.append("title", title.trim());
       formData.append("resourceType", resourceType);
+      formData.append("subjectName", isSubjectVisible ? finalSubject : "");
+      formData.append("examTerm", isExamTermVisible ? examTerm : "");
+
       if (selectedFile) {
         formData.append("file", selectedFile);
       } else {
@@ -170,7 +262,9 @@ export default function ResourceManager({ initialResources, departments }: Resou
                 ? {
                     ...r,
                     title: title.trim(),
-                    resourceType,
+                    resourceType: resourceType as ResourceType,
+                    subjectName: isSubjectVisible ? (res.subjectName || finalSubject) : "",
+                    examTerm: isExamTermVisible ? ((res.examTerm || examTerm) as ExamTerm) : null,
                     fileUrl: savedUrl,
                     targetScopeLabel: computedLabel,
                     updatedAt: new Date().toISOString(),
@@ -190,7 +284,9 @@ export default function ResourceManager({ initialResources, departments }: Resou
           const newItem: AdminResourceItem = {
             id: res.id,
             title: title.trim(),
-            resourceType,
+            resourceType: resourceType as ResourceType,
+            subjectName: isSubjectVisible ? (res.subjectName || finalSubject) : "",
+            examTerm: isExamTermVisible ? ((res.examTerm || examTerm) as ExamTerm) : null,
             fileUrl: savedUrl,
             targetScopeLabel: computedLabel,
             targetCohort: "all",
@@ -246,7 +342,7 @@ export default function ResourceManager({ initialResources, departments }: Resou
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Academic Resources Hub</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Publish syllabus, academic calendars, lecture notes, and past year question papers (PYQs).
+            Publish syllabus, academic calendars, lecture notes by subject, and PYQs (Mid & End terms).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -264,7 +360,7 @@ export default function ResourceManager({ initialResources, departments }: Resou
               {editingId ? "Edit Academic Resource" : "Upload Academic Resource"}
             </h2>
             <p className="text-xs text-gray-500">
-              Provide link or upload documents accessible by students in specific cohorts or university-wide.
+              Select a resource type to unlock specific categorizations, target audience scope, and file attachment.
             </p>
           </div>
           {editingId && (
@@ -278,109 +374,292 @@ export default function ResourceManager({ initialResources, departments }: Resou
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* Title (2 cols) */}
-            <div className="md:col-span-2">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* ── STEP 1: Resource Type Selector (Master Dependency) ── */}
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <label
+                  htmlFor="res-type"
+                  className="block text-xs font-bold uppercase tracking-wider text-indigo-900 mb-1"
+                >
+                  Step 1: Choose Resource Type <span className="text-red-500">*</span>
+                </label>
+                <p className="text-xs text-indigo-700/80">
+                  Selecting a type unlocks document categorization fields and target cohort settings.
+                </p>
+              </div>
+
+              <div className="w-full sm:w-72">
+                <select
+                  id="res-type"
+                  value={resourceType}
+                  onChange={(e) => {
+                    const newType = e.target.value as ResourceType | "";
+                    setResourceType(newType);
+                    if (newType !== "Notes" && newType !== "PYQ") {
+                      setSubjectName("");
+                      setSubjectInput("");
+                    }
+                    if (newType !== "PYQ") {
+                      setExamTerm("");
+                    }
+                  }}
+                  className="w-full rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+                  disabled={isPending}
+                >
+                  <option value="">-- Select Resource Type First --</option>
+                  <option value="Syllabus">📘 Syllabus</option>
+                  <option value="Academic Calendar">📅 Academic Calendar</option>
+                  <option value="Notes">📚 Notes / Study Material</option>
+                  <option value="PYQ">📝 PYQ (Past Year Question Papers)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Form Lock Notification if no type selected */}
+          {!isFormUnlocked && (
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-800 text-xs">
+              <span className="text-base">🔒</span>
+              <div>
+                <span className="font-bold">Form Locked:</span> Please select a{" "}
+                <span className="font-semibold underline">Resource Type</span> above to unlock the title, subject, target cohort, and file upload inputs.
+              </div>
+            </div>
+          )}
+
+          {/* ── STEP 2: Categorization Details (Dynamic based on Type) ── */}
+          <div
+            className={`space-y-5 transition-opacity duration-200 ${
+              !isFormUnlocked ? "opacity-50 pointer-events-none select-none" : ""
+            }`}
+          >
+            {/* Dynamic Subject & Exam Term Row (Revealed for Notes or PYQ) */}
+            {isSubjectVisible && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-4 rounded-xl border border-gray-200 bg-gray-50/70">
+                {/* Creatable Searchable Combobox for Subject */}
+                <div ref={comboboxRef} className="relative">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
+                    Subject Name <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="res-subject"
+                      name="subjectName"
+                      type="text"
+                      placeholder="Type or select a subject (e.g. Computer Networks)"
+                      value={subjectInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSubjectInput(val);
+                        setSubjectName(val);
+                        setIsSubjectDropdownOpen(true);
+                      }}
+                      onFocus={() => setIsSubjectDropdownOpen(true)}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 pr-9 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+                      disabled={isPending || !isFormUnlocked}
+                    />
+                    {subjectName && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubjectName("");
+                          setSubjectInput("");
+                          setIsSubjectDropdownOpen(true);
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 font-bold text-sm"
+                        title="Clear subject"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Dropdown suggestions */}
+                  {isSubjectDropdownOpen && isFormUnlocked && (
+                    <div className="absolute z-30 mt-1 w-full max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg py-1 text-sm">
+                      {subjectInput.trim() && !exactMatchExists && (
+                        <button
+                          type="button"
+                          onClick={() => handleCreateSubject(subjectInput)}
+                          className="w-full text-left px-3.5 py-2 font-medium text-indigo-600 hover:bg-indigo-50 flex items-center gap-2 border-b border-gray-100"
+                        >
+                          <span>✨</span>
+                          <span>Create new subject: &quot;{subjectInput.trim()}&quot;</span>
+                        </button>
+                      )}
+
+                      {filteredSubjects.length > 0 ? (
+                        filteredSubjects.map((sub) => (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => handleSelectSubject(sub)}
+                            className={`w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-gray-100 flex items-center justify-between ${
+                              subjectName === sub ? "bg-indigo-50/60 text-indigo-700 font-bold" : "text-gray-700"
+                            }`}
+                          >
+                            <span>📖 {sub}</span>
+                            {subjectName === sub && <span className="text-indigo-600">✓</span>}
+                          </button>
+                        ))
+                      ) : (
+                        !subjectInput.trim() && (
+                          <div className="px-3.5 py-3 text-xs text-gray-400 text-center">
+                            No subjects created yet. Type above to create one.
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    Students will browse folder hierarchies categorized by this subject name.
+                  </p>
+                </div>
+
+                {/* Dynamic Exam Term Field (Strictly for PYQ) */}
+                {isExamTermVisible && (
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
+                      Exam Term <span className="text-red-500">*</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label
+                        className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                          examTerm === "Mid"
+                            ? "bg-indigo-50 border-indigo-600 text-indigo-700 shadow-sm ring-1 ring-indigo-600"
+                            : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="examTerm"
+                          value="Mid"
+                          checked={examTerm === "Mid"}
+                          onChange={() => setExamTerm("Mid")}
+                          className="sr-only"
+                          disabled={isPending || !isFormUnlocked}
+                        />
+                        <span>📝 Mid-Term Exam</span>
+                      </label>
+
+                      <label
+                        className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                          examTerm === "End"
+                            ? "bg-emerald-50 border-emerald-600 text-emerald-800 shadow-sm ring-1 ring-emerald-600"
+                            : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="examTerm"
+                          value="End"
+                          checked={examTerm === "End"}
+                          onChange={() => setExamTerm("End")}
+                          className="sr-only"
+                          disabled={isPending || !isFormUnlocked}
+                        />
+                        <span>🎓 End-Term Exam</span>
+                      </label>
+                    </div>
+                    <p className="mt-1 text-[11px] text-gray-500">
+                      Sorts into the student&apos;s &quot;Mid&quot; or &quot;End&quot; semester examination folders.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Title */}
+            <div>
               <label htmlFor="res-title" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Resource Title <span className="text-red-500">*</span>
+                Resource Document Title <span className="text-red-500">*</span>
               </label>
               <input
                 id="res-title"
                 type="text"
                 required
-                placeholder="e.g. Data Structures & Algorithms (CS301) — Midterm PYQ 2024"
+                placeholder="e.g. Midterm 2024 Question Paper with Solution Key"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-                disabled={isPending}
+                disabled={isPending || !isFormUnlocked}
               />
             </div>
 
-            {/* Resource Type Dropdown */}
-            <div>
-              <label htmlFor="res-type" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Resource Type <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="res-type"
-                value={resourceType}
-                onChange={(e) => setResourceType(e.target.value as ResourceType)}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-                disabled={isPending}
-              >
-                <option value="Syllabus">Syllabus</option>
-                <option value="Academic Calendar">Academic Calendar</option>
-                <option value="Notes">Notes / Study Material</option>
-                <option value="PYQ">PYQ (Past Year Questions)</option>
-              </select>
-            </div>
-          </div>
+            {/* File Source Section */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* Document Link */}
+              <div>
+                <label htmlFor="res-url" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Document / File Link (Cloudinary, Drive, PDF) {!selectedFile && <span className="text-red-500">*</span>}
+                </label>
+                <input
+                  id="res-url"
+                  type="text"
+                  required={!selectedFile}
+                  placeholder={selectedFile ? "Using attached file below..." : "https://res.cloudinary.com/... or Drive URL"}
+                  value={fileUrl}
+                  onChange={(e) => {
+                    setFileUrl(e.target.value);
+                    if (e.target.value.trim()) setSelectedFile(null);
+                  }}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 disabled:bg-gray-100"
+                  disabled={isPending || !isFormUnlocked}
+                />
+              </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* File URL or Cloudinary */}
-            <div>
-              <label htmlFor="res-url" className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Document / File Link (Cloudinary, Drive, PDF) {!selectedFile && <span className="text-red-500">*</span>}
-              </label>
-              <input
-                id="res-url"
-                type="text"
-                required={!selectedFile}
-                placeholder={selectedFile ? "Using attached file below..." : "https://res.cloudinary.com/... or Google Drive URL"}
-                value={fileUrl}
-                onChange={(e) => {
-                  setFileUrl(e.target.value);
-                  if (e.target.value.trim()) setSelectedFile(null);
-                }}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 disabled:bg-gray-100"
-                disabled={isPending}
-              />
+              {/* Local File Attachment */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Or Attach Local PDF / Document (Cloudinary)
+                </label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
+                  onChange={handleFileUpload}
+                  className="w-full text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer disabled:opacity-50"
+                  disabled={isPending || !isFormUnlocked}
+                />
+                {selectedFile && (
+                  <div className="mt-2 flex items-center justify-between px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-100 text-xs text-indigo-700">
+                    <span className="truncate font-medium">
+                      📄 {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="text-indigo-400 hover:text-red-600 font-bold ml-2 text-sm"
+                      title="Remove attachment"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Local File Selector (Cloudinary Upload) */}
-            <div>
+            {/* Cascading Target Scope Selector */}
+            <div className="pt-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-700 mb-1.5">
-                Or Attach Local PDF / Document (Cloudinary)
+                Target Audience Cohort Scope
               </label>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
-                onChange={handleFileUpload}
-                className="w-full text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
-                disabled={isPending}
+              <CascadingScopeSelector
+                departments={departments}
+                value={scopeValues}
+                onChange={setScopeValues}
+                disabled={isPending || !isFormUnlocked}
               />
-              {selectedFile && (
-                <div className="mt-2 flex items-center justify-between px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-100 text-xs text-indigo-700">
-                  <span className="truncate font-medium">
-                    📄 {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedFile(null);
-                      if (fileInputRef.current) fileInputRef.current.value = "";
-                    }}
-                    className="text-indigo-400 hover:text-red-600 font-bold ml-2 text-sm"
-                    title="Remove attachment"
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
-          {/* Cascading Target Scope Selector */}
-          <CascadingScopeSelector
-            departments={departments}
-            value={scopeValues}
-            onChange={setScopeValues}
-            disabled={isPending}
-          />
-
-          <div className="flex items-center justify-end gap-3 pt-2">
+          {/* Form Actions */}
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
             {editingId && (
               <button
                 type="button"
@@ -392,8 +671,8 @@ export default function ResourceManager({ initialResources, departments }: Resou
             )}
             <button
               type="submit"
-              disabled={isPending}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60 transition"
+              disabled={isPending || !isFormUnlocked}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               {isPending ? (
                 <span>Saving...</span>
@@ -421,8 +700,9 @@ export default function ResourceManager({ initialResources, departments }: Resou
             <table className="w-full text-left text-sm">
               <thead className="bg-gray-50/75 text-[11px] uppercase tracking-wider text-gray-500 border-b border-gray-100">
                 <tr>
-                  <th className="px-6 py-3 font-semibold">Title</th>
+                  <th className="px-6 py-3 font-semibold">Title & Hierarchy</th>
                   <th className="px-6 py-3 font-semibold">Type</th>
+                  <th className="px-6 py-3 font-semibold">Subject / Term</th>
                   <th className="px-6 py-3 font-semibold">Target Cohort</th>
                   <th className="px-6 py-3 font-semibold">Date</th>
                   <th className="px-6 py-3 font-semibold text-right">Actions</th>
@@ -449,6 +729,28 @@ export default function ResourceManager({ initialResources, departments }: Resou
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {getTypeBadge(item.resourceType)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {item.subjectName ? (
+                        <div className="flex flex-col gap-1 items-start">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                            📖 {item.subjectName}
+                          </span>
+                          {item.examTerm && (
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                                item.examTerm === "Mid"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {item.examTerm}-Term Exam
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400 italic">—</span>
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-xs font-medium bg-gray-100 text-gray-800 px-2.5 py-1 rounded-md border border-gray-200/80 inline-block max-w-[200px] truncate" title={item.targetScopeLabel || item.targetCohort || "All Students"}>
@@ -485,11 +787,10 @@ export default function ResourceManager({ initialResources, departments }: Resou
           </div>
         ) : (
           <div className="p-8 text-center text-xs text-gray-500">
-            No academic resources uploaded yet. Fill out the form above to post syllabus, notes, or past papers.
+            No academic resources uploaded yet. Select a Resource Type above to post syllabus, notes, or past papers.
           </div>
         )}
       </div>
     </div>
   );
 }
-

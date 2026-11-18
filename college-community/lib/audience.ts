@@ -1,4 +1,5 @@
 import type { TargetScope, TargetScopeType } from "@/types/audience";
+import mongoose from "mongoose";
 
 // ─── Scope Form Values (Used by CascadingScopeSelector UI) ────────────────────
 
@@ -86,11 +87,29 @@ export function buildTargetScope(v: ScopeFormValues): TargetScope {
   };
 }
 
+// ─── Helper: Normalize IDs into both String and ObjectId ─────────────────────
+
+function toQueryValues(id?: string | null): (string | mongoose.Types.ObjectId)[] {
+  if (!id) return [];
+  const str = id.toString().trim();
+  if (!str) return [];
+  if (mongoose.Types.ObjectId.isValid(str)) {
+    return [str, new mongoose.Types.ObjectId(str)];
+  }
+  return [str];
+}
+
 // ─── Helper: Build a Mongo $or query from a student's known IDs ───────────────
 
 /**
- * Given a student's known hierarchy IDs, builds a MongoDB $or filter array that matches
- * targetScope documents addressed to them (including multi-select across all levels and "All Students" / college-wide).
+ * Given a student's known hierarchy IDs, builds an inclusive MongoDB $or filter array.
+ * A document is visible to the student if:
+ * 1. It is college-wide (targetScope.type === 'COLLEGE_WIDE' or targetCohort === 'all').
+ * 2. OR it satisfies the inclusive hierarchy:
+ *    - Department: empty/missing ("All Departments") OR contains student's departmentId
+ *    - AND Course: empty/missing ("All Courses") OR contains student's courseId
+ *    - AND Semester: empty/missing ("All Semesters") OR contains student's semesterId
+ *    - AND Section: empty/missing ("All Sections") OR contains student's sectionId
  */
 export function buildStudentScopeFilter(student: {
   departmentId?: string | null;
@@ -98,6 +117,11 @@ export function buildStudentScopeFilter(student: {
   semesterId?: string | null;
   sectionId?: string | null;
 }) {
+  const deptValues = toQueryValues(student.departmentId);
+  const courseValues = toQueryValues(student.courseId);
+  const semValues = toQueryValues(student.semesterId);
+  const secValues = toQueryValues(student.sectionId);
+
   const conditions: any[] = [
     // 1. College-wide matches everyone
     { "targetScope.type": "COLLEGE_WIDE" },
@@ -106,99 +130,65 @@ export function buildStudentScopeFilter(student: {
     { targetCohort: "" },
   ];
 
-  // 2. Department-wide scope (specific department(s), but courses = All)
-  if (student.departmentId) {
-    conditions.push({
-      $and: [
-        {
-          $or: [
-            { "targetScope.departmentIds": student.departmentId },
-            { "targetScope.departmentId": student.departmentId },
-          ],
-        },
-        {
-          $or: [
-            { "targetScope.courseIds": { $size: 0 } },
-            { "targetScope.courseIds": { $exists: false } },
-            { "targetScope.courseId": null },
-            { "targetScope.courseId": { $exists: false } },
-          ],
-        },
-      ],
-    });
-  }
+  // 2. Inclusive Hierarchical matching:
+  // At every level, an empty array or missing field means "All" (unlocked/inclusive for that level).
+  const andClauses: any[] = [];
 
-  // 3. Course-wide scope (specific course(s), but semesters = All)
-  if (student.courseId) {
-    conditions.push({
-      $and: [
-        {
-          $or: [
-            { "targetScope.departmentIds": { $size: 0 } },
-            { "targetScope.departmentIds": { $exists: false } },
-            { "targetScope.departmentIds": student.departmentId },
-            { "targetScope.departmentId": student.departmentId },
-          ],
-        },
-        {
-          $or: [
-            { "targetScope.courseIds": student.courseId },
-            { "targetScope.courseId": student.courseId },
-          ],
-        },
-        {
-          $or: [
-            { "targetScope.semesterIds": { $size: 0 } },
-            { "targetScope.semesterIds": { $exists: false } },
-          ],
-        },
-      ],
-    });
-  }
-
-  // 4. Semester-wide scope (specific semester(s), but sections = All)
-  if (student.semesterId) {
-    conditions.push({
-      $and: [
-        {
-          $or: [
-            { "targetScope.departmentIds": { $size: 0 } },
-            { "targetScope.departmentIds": { $exists: false } },
-            { "targetScope.departmentIds": student.departmentId },
-            { "targetScope.departmentId": student.departmentId },
-          ],
-        },
-        {
-          $or: [
-            { "targetScope.courseIds": { $size: 0 } },
-            { "targetScope.courseIds": { $exists: false } },
-            { "targetScope.courseIds": student.courseId },
-            { "targetScope.courseId": student.courseId },
-          ],
-        },
-        {
-          "targetScope.semesterIds": student.semesterId,
-        },
-        {
-          $or: [
-            { "targetScope.sectionIds": { $size: 0 } },
-            { "targetScope.sectionIds": { $exists: false } },
-            { "targetScope.sectionId": null },
-            { "targetScope.sectionId": { $exists: false } },
-          ],
-        },
-      ],
-    });
-  }
-
-  // 5. Specific section(s)
-  if (student.sectionId) {
-    conditions.push({
+  // Department Level: Empty/missing = All Departments, or includes student's department
+  if (deptValues.length > 0) {
+    andClauses.push({
       $or: [
-        { "targetScope.sectionIds": student.sectionId },
-        { "targetScope.sectionId": student.sectionId },
+        { "targetScope.departmentIds": { $size: 0 } },
+        { "targetScope.departmentIds": { $exists: false } },
+        { "targetScope.departmentIds": { $in: deptValues } },
+        { "targetScope.departmentId": { $in: deptValues } },
+        { "targetScope.departmentId": null },
+        { "targetScope.departmentId": { $exists: false } },
       ],
     });
+  }
+
+  // Course Level: Empty/missing = All Courses under the department, or includes student's course
+  if (courseValues.length > 0) {
+    andClauses.push({
+      $or: [
+        { "targetScope.courseIds": { $size: 0 } },
+        { "targetScope.courseIds": { $exists: false } },
+        { "targetScope.courseIds": { $in: courseValues } },
+        { "targetScope.courseId": { $in: courseValues } },
+        { "targetScope.courseId": null },
+        { "targetScope.courseId": { $exists: false } },
+      ],
+    });
+  }
+
+  // Semester Level: Empty/missing = All Semesters under the course, or includes student's semester
+  if (semValues.length > 0) {
+    andClauses.push({
+      $or: [
+        { "targetScope.semesterIds": { $size: 0 } },
+        { "targetScope.semesterIds": { $exists: false } },
+        { "targetScope.semesterIds": { $in: semValues } },
+      ],
+    });
+  }
+
+  // Section Level: Empty/missing = All Sections under the semester, or includes student's section
+  if (secValues.length > 0) {
+    andClauses.push({
+      $or: [
+        { "targetScope.sectionIds": { $size: 0 } },
+        { "targetScope.sectionIds": { $exists: false } },
+        { "targetScope.sectionIds": { $in: secValues } },
+        { "targetScope.sectionId": { $in: secValues } },
+        { "targetScope.sectionId": null },
+        { "targetScope.sectionId": { $exists: false } },
+      ],
+    });
+  }
+
+  if (andClauses.length > 0) {
+    conditions.push({ $and: andClauses });
   }
 
   return conditions;

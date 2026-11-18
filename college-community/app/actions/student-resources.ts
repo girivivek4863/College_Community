@@ -1,7 +1,7 @@
 "use server";
 
 import { dbConnect } from "@/lib/db/connect";
-import Resource, { ResourceType } from "@/models/Resource";
+import Resource, { ResourceType, ExamTerm } from "@/models/Resource";
 import { buildStudentScopeFilter } from "@/lib/audience";
 
 export interface StudentResourceItem {
@@ -9,6 +9,8 @@ export interface StudentResourceItem {
   title: string;
   resourceType: ResourceType;
   fileUrl: string;
+  subjectName?: string;
+  examTerm?: ExamTerm | null;
   targetCohort: string;
   createdAt: string;
 }
@@ -23,12 +25,21 @@ export interface ResourceCounts {
 
 export interface StudentResourceFilterOptions {
   type?: string;
+  subjectName?: string;
+  examTerm?: ExamTerm;
   departmentId?: string | null;
   courseId?: string | null;
   semesterId?: string | null;
   sectionId?: string | null;
   branch?: string;
   semester?: string;
+}
+
+export interface SubjectFolderItem {
+  subjectName: string;
+  totalCount: number;
+  midCount: number;
+  endCount: number;
 }
 
 /**
@@ -47,8 +58,9 @@ function buildCompositeResourceFilter(options?: StudentResourceFilterOptions) {
 
   if (branch && branch.trim()) {
     const trimmedBranch = branch.trim();
+    // Inclusive regex: matches "CSE", "BTech › CSE", or "BTech › CSE — All Semesters"
     conditions.push({
-      targetCohort: { $regex: new RegExp(`^${trimmedBranch}$`, "i") },
+      targetCohort: { $regex: new RegExp(trimmedBranch, "i") },
     });
 
     if (semester && semester.trim()) {
@@ -82,6 +94,14 @@ export async function getStudentResources(
       query.resourceType = options.type;
     }
 
+    if (options?.subjectName && options.subjectName.trim()) {
+      query.subjectName = options.subjectName.trim();
+    }
+
+    if (options?.examTerm) {
+      query.examTerm = options.examTerm;
+    }
+
     const docs = await Resource.find(query).sort({ createdAt: -1 }).lean();
 
     return docs.map((d: any) => ({
@@ -89,11 +109,52 @@ export async function getStudentResources(
       title: d.title,
       resourceType: d.resourceType as ResourceType,
       fileUrl: d.fileUrl,
+      subjectName: d.subjectName || "",
+      examTerm: (d.examTerm as ExamTerm) || null,
       targetCohort: d.targetCohort || "all",
       createdAt: d.createdAt.toISOString(),
     }));
   } catch (error) {
     console.error("[Student Resources] Error fetching resources:", error);
+    return [];
+  }
+}
+
+/**
+ * Returns distinct subjects and document counts for Notes or PYQs.
+ */
+export async function getStudentSubjectFolders(
+  options: StudentResourceFilterOptions,
+  resourceType: "Notes" | "PYQ"
+): Promise<SubjectFolderItem[]> {
+  try {
+    await dbConnect();
+    const query: any = buildCompositeResourceFilter(options);
+    query.resourceType = resourceType;
+
+    const docs = await Resource.find(query, "subjectName examTerm").lean();
+    const folderMap = new Map<string, { total: number; mid: number; end: number }>();
+
+    docs.forEach((doc: any) => {
+      const subject = (doc.subjectName || "").trim();
+      if (!subject) return; // Skip documents without subject so no false "General" folder is created
+      const current = folderMap.get(subject) || { total: 0, mid: 0, end: 0 };
+      current.total += 1;
+      if (doc.examTerm === "Mid") current.mid += 1;
+      if (doc.examTerm === "End") current.end += 1;
+      folderMap.set(subject, current);
+    });
+
+    return Array.from(folderMap.entries())
+      .map(([subjectName, stats]) => ({
+        subjectName,
+        totalCount: stats.total,
+        midCount: stats.mid,
+        endCount: stats.end,
+      }))
+      .sort((a, b) => a.subjectName.localeCompare(b.subjectName));
+  } catch (error) {
+    console.error("[Student Resources] Error fetching subject folders:", error);
     return [];
   }
 }

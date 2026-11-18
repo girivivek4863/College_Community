@@ -2,11 +2,16 @@ import mongoose, { Document, Model, Schema, Types } from "mongoose";
 import type { TargetScope, TargetScopeType } from "@/types/audience";
 
 export type ResourceType = "Syllabus" | "Academic Calendar" | "Notes" | "PYQ";
+export type ExamTerm = "Mid" | "End";
 
 export interface IResource extends Document {
   title: string;
   resourceType: ResourceType;
   fileUrl: string;
+
+  // ── Hierarchical Subject & Term Fields ──
+  subjectName?: string;
+  examTerm?: ExamTerm | null;
 
   // ── New rich scope ──
   targetScope: TargetScope;
@@ -63,6 +68,23 @@ const resourceSchema = new Schema<IResource>(
       required: [true, "File URL or document link is required"],
       trim: true,
     },
+    // Hierarchical categorization fields
+    subjectName: {
+      type: String,
+      trim: true,
+      default: "",
+      index: true,
+    },
+    examTerm: {
+      type: String,
+      enum: {
+        values: ["Mid", "End", null],
+        message: "{VALUE} is not a valid exam term. Must be 'Mid' or 'End'.",
+      },
+      default: null,
+      required: false,
+      index: true,
+    },
     targetScope: {
       type: targetScopeSchema,
       required: true,
@@ -86,8 +108,17 @@ const resourceSchema = new Schema<IResource>(
   }
 );
 
+// Ensure hot-reloading does not use an outdated cached model without subjectName or examTerm
+if (mongoose.models.Resource) {
+  const existingPaths = (mongoose.models.Resource as any).schema?.paths;
+  if (!existingPaths?.subjectName || !existingPaths?.examTerm) {
+    delete (mongoose.models as any).Resource;
+  }
+}
+
 const Resource: Model<IResource> =
   mongoose.models.Resource ||
   mongoose.model<IResource>("Resource", resourceSchema);
 
+export const AcademicResource = Resource;
 export default Resource;

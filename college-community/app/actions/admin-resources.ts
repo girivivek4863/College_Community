@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { verifyAdminJwt } from "@/lib/auth/jwt";
 import { dbConnect } from "@/lib/db/connect";
-import Resource, { ResourceType } from "@/models/Resource";
+import Resource, { ResourceType, ExamTerm } from "@/models/Resource";
 import mongoose from "mongoose";
 import type { TargetScope } from "@/types/audience";
 import { buildTargetScope, type ScopeFormValues } from "@/lib/audience";
@@ -34,6 +34,8 @@ export interface ResourceFormData {
   title: string;
   resourceType: ResourceType;
   fileUrl: string;
+  subjectName?: string;
+  examTerm?: ExamTerm | null;
   scope?: ScopeFormValues;
   targetCohort?: string;
 }
@@ -43,6 +45,8 @@ export interface AdminResourceItem {
   title: string;
   resourceType: ResourceType;
   fileUrl: string;
+  subjectName?: string;
+  examTerm?: ExamTerm | null;
   targetScope?: TargetScope;
   targetScopeLabel: string;
   targetCohort: string;
@@ -61,6 +65,8 @@ export async function getAdminResources(): Promise<AdminResourceItem[]> {
     title: doc.title,
     resourceType: doc.resourceType as ResourceType,
     fileUrl: doc.fileUrl,
+    subjectName: doc.subjectName || "",
+    examTerm: (doc.examTerm as ExamTerm) || null,
     targetScope: doc.targetScope
       ? {
           type: doc.targetScope.type,
@@ -88,12 +94,23 @@ export async function getAdminResources(): Promise<AdminResourceItem[]> {
   }));
 }
 
+export async function getAdminResourceSubjects(): Promise<string[]> {
+  await requireAdmin();
+  await dbConnect();
+  const subjects = await Resource.distinct("subjectName", {
+    subjectName: { $exists: true, $ne: "" },
+  });
+  return subjects.filter(Boolean).sort((a: string, b: string) => a.localeCompare(b));
+}
+
 export async function createResource(input: FormData | ResourceFormData) {
   await requireAdmin();
 
   let title = "";
   let resourceType: ResourceType = "Syllabus";
   let fileUrl = "";
+  let subjectName = "";
+  let examTerm: ExamTerm | null = null;
   let scope: ScopeFormValues | undefined;
   let targetCohort: string | undefined;
 
@@ -102,6 +119,11 @@ export async function createResource(input: FormData | ResourceFormData) {
       title = (input.get("title") as string) || "";
       resourceType = (input.get("resourceType") as ResourceType) || "Syllabus";
       fileUrl = (input.get("fileUrl") as string) || "";
+      subjectName = ((input.get("subjectName") as string) || "").trim();
+      const rawExamTerm = (input.get("examTerm") as string) || "";
+      if (rawExamTerm === "Mid" || rawExamTerm === "End") {
+        examTerm = rawExamTerm;
+      }
       targetCohort = (input.get("targetCohort") as string) || undefined;
 
       const scopeRaw = input.get("scope");
@@ -136,6 +158,8 @@ export async function createResource(input: FormData | ResourceFormData) {
       title = input.title;
       resourceType = input.resourceType;
       fileUrl = input.fileUrl;
+      subjectName = (input.subjectName || "").trim();
+      examTerm = input.examTerm || null;
       scope = input.scope;
       targetCohort = input.targetCohort;
     }
@@ -150,6 +174,24 @@ export async function createResource(input: FormData | ResourceFormData) {
     const validTypes: ResourceType[] = ["Syllabus", "Academic Calendar", "Notes", "PYQ"];
     if (!validTypes.includes(resourceType)) {
       return { success: false, message: "Invalid resource type selected." };
+    }
+
+    // Validation for hierarchical categorization
+    if (resourceType === "Notes" || resourceType === "PYQ") {
+      if (!subjectName) {
+        return { success: false, message: `Subject name is required for ${resourceType}.` };
+      }
+    } else {
+      subjectName = "";
+      examTerm = null;
+    }
+
+    if (resourceType === "PYQ") {
+      if (!examTerm || (examTerm !== "Mid" && examTerm !== "End")) {
+        return { success: false, message: "Exam term ('Mid' or 'End') is required for PYQ papers." };
+      }
+    } else {
+      examTerm = null;
     }
 
     await dbConnect();
@@ -170,13 +212,27 @@ export async function createResource(input: FormData | ResourceFormData) {
       };
     }
 
-    const created = await Resource.create({
+    const payload: any = {
       title: title.trim(),
       resourceType,
       fileUrl: fileUrl.trim(),
       targetScope,
       targetCohort: finalTargetCohort,
-    });
+    };
+
+    if (resourceType === "Notes" || resourceType === "PYQ") {
+      payload.subjectName = subjectName.trim();
+    } else {
+      payload.subjectName = "";
+    }
+
+    if (resourceType === "PYQ") {
+      payload.examTerm = examTerm;
+    } else {
+      payload.examTerm = null;
+    }
+
+    const created = await Resource.create(payload);
 
     revalidatePath("/admin/resources");
     revalidatePath("/dashboard");
@@ -187,6 +243,8 @@ export async function createResource(input: FormData | ResourceFormData) {
       message: `${resourceType} uploaded successfully to Cloudinary.`,
       id: created._id.toString(),
       fileUrl: created.fileUrl,
+      subjectName: created.subjectName,
+      examTerm: created.examTerm,
     };
   } catch (error: any) {
     console.error("[Admin Resource] Create error:", error);
@@ -204,6 +262,8 @@ export async function updateResource(id: string, input: FormData | ResourceFormD
   let title = "";
   let resourceType: ResourceType = "Syllabus";
   let fileUrl = "";
+  let subjectName = "";
+  let examTerm: ExamTerm | null = null;
   let scope: ScopeFormValues | undefined;
   let targetCohort: string | undefined;
 
@@ -212,6 +272,11 @@ export async function updateResource(id: string, input: FormData | ResourceFormD
       title = (input.get("title") as string) || "";
       resourceType = (input.get("resourceType") as ResourceType) || "Syllabus";
       fileUrl = (input.get("fileUrl") as string) || "";
+      subjectName = ((input.get("subjectName") as string) || "").trim();
+      const rawExamTerm = (input.get("examTerm") as string) || "";
+      if (rawExamTerm === "Mid" || rawExamTerm === "End") {
+        examTerm = rawExamTerm;
+      }
       targetCohort = (input.get("targetCohort") as string) || undefined;
 
       const scopeRaw = input.get("scope");
@@ -246,6 +311,8 @@ export async function updateResource(id: string, input: FormData | ResourceFormD
       title = input.title;
       resourceType = input.resourceType;
       fileUrl = input.fileUrl;
+      subjectName = (input.subjectName || "").trim();
+      examTerm = input.examTerm || null;
       scope = input.scope;
       targetCohort = input.targetCohort;
     }
@@ -254,12 +321,42 @@ export async function updateResource(id: string, input: FormData | ResourceFormD
       return { success: false, message: "Title is required." };
     }
 
+    // Validation for hierarchical categorization
+    if (resourceType === "Notes" || resourceType === "PYQ") {
+      if (!subjectName) {
+        return { success: false, message: `Subject name is required for ${resourceType}.` };
+      }
+    } else {
+      subjectName = "";
+      examTerm = null;
+    }
+
+    if (resourceType === "PYQ") {
+      if (!examTerm || (examTerm !== "Mid" && examTerm !== "End")) {
+        return { success: false, message: "Exam term ('Mid' or 'End') is required for PYQ papers." };
+      }
+    } else {
+      examTerm = null;
+    }
+
     await dbConnect();
 
     let updateFields: any = {
       title: title.trim(),
       resourceType,
     };
+
+    if (resourceType === "Notes" || resourceType === "PYQ") {
+      updateFields.subjectName = subjectName.trim();
+    } else {
+      updateFields.subjectName = "";
+    }
+
+    if (resourceType === "PYQ") {
+      updateFields.examTerm = examTerm;
+    } else {
+      updateFields.examTerm = null;
+    }
 
     if (fileUrl.trim()) {
       updateFields.fileUrl = fileUrl.trim();
@@ -292,6 +389,8 @@ export async function updateResource(id: string, input: FormData | ResourceFormD
       success: true,
       message: "Resource updated successfully.",
       fileUrl: updated.fileUrl,
+      subjectName: updated.subjectName,
+      examTerm: updated.examTerm,
     };
   } catch (error: any) {
     console.error("[Admin Resource] Update error:", error);
