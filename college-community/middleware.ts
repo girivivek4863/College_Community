@@ -63,6 +63,18 @@ async function handleAdminAuth(request: NextRequest) {
 }
 
 // ─── Student (Clerk) Auth Configuration ───────────────────────────────────────
+
+// Routes that must ALWAYS be public (never intercepted by Clerk).
+// This ensures Googlebot and logged-out visitors see the landing page,
+// and that Next.js-generated robots.txt / sitemap.xml are served correctly.
+const isPublicRoute = createRouteMatcher([
+  "/",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/sign-in(.*)",
+  "/sign-up(.*)",
+]);
+
 const isStudentProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
   "/profile(.*)",
@@ -71,6 +83,13 @@ const isStudentProtectedRoute = createRouteMatcher([
 const isOnboardingRoute = createRouteMatcher(["/onboarding(.*)"]);
 
 const clerkHandler = clerkMiddleware(async (auth, request) => {
+  // Always allow truly public routes through without any Clerk check.
+  // This keeps the landing page, robots.txt, and sitemap.xml open to
+  // Googlebot and unauthenticated visitors.
+  if (isPublicRoute(request)) {
+    return NextResponse.next();
+  }
+
   const { sessionClaims } = await auth();
 
   // Extract isOnboarded flag if custom Clerk session claims or metadata are configured

@@ -14,8 +14,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "College Community",
-  description: "College Community Platform",
+  title: "GEHU Community — Notes, PYQs, Timetable & Campus Hub",
+  description:
+    "Unofficial student community platform for GEHU Bhimtal. Access subject-wise PYQs, notes, daily class timetable, clubs, and campus updates.",
+  keywords: [
+    "GEHU",
+    "GEHU Bhimtal",
+    "GEHU PYQs",
+    "GEHU Notes",
+    "Graphic Era Hill University Community",
+    "gehu pyq",
+    "gehu timetable",
+  ],
+  verification: {
+    google: "br0dXP86tTPdu4X64CsLbbTA7bSDwxGRppcNaFwGUs",
+  },
 };
 
 export default function RootLayout({
