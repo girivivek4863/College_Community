@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+export const instant = false;
 
 export default async function Home() {
   const { userId } = await auth();
