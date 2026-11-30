@@ -147,6 +147,161 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
   };
 }
 
+export interface MediaUploadResult {
+  success: boolean;
+  url?: string;
+  error?: string;
+}
+
+const MAX_UPLOAD_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB limit
+
+function extractFormFile(formData: FormData, keys: string[]): File | null {
+  for (const key of keys) {
+    const entry = formData.get(key);
+    if (entry && typeof entry === "object" && "arrayBuffer" in entry && (entry as File).size > 0) {
+      return entry as File;
+    }
+  }
+  return null;
+}
+
+async function uploadStudentMediaAndPersist(options: {
+  formData: FormData;
+  fileKeys: string[];
+  field: "avatar" | "idCardUrl";
+  folder: string;
+  filenamePrefix: string;
+  forceImage?: boolean;
+  isAllowedFile: (file: File) => boolean;
+  invalidTypeError: string;
+}): Promise<MediaUploadResult> {
+  try {
+    const { userId } = await auth();
+    if (!userId) {
+      return { success: false, error: "Unauthorized. Please sign in again." };
+    }
+
+    if (!(options.formData instanceof FormData)) {
+      return { success: false, error: "Invalid upload payload." };
+    }
+
+    const file = extractFormFile(options.formData, options.fileKeys);
+    if (!file) {
+      return { success: false, error: "No file selected. Please choose a valid file." };
+    }
+
+    if (!options.isAllowedFile(file)) {
+      return { success: false, error: options.invalidTypeError };
+    }
+
+    if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+      return {
+        success: false,
+        error: `File is too large (${(file.size / (1024 * 1024)).toFixed(2)} MB). Maximum allowed size is 4 MB.`,
+      };
+    }
+
+    await dbConnect();
+
+    const existingStudent = await Student.findOne({ clerkId: userId })
+      .select("_id rollNumber")
+      .lean();
+    if (!existingStudent) {
+      return { success: false, error: "Student record not found." };
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const identifier = existingStudent.rollNumber || existingStudent._id.toString();
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+    const uploadResult = await uploadToCloudinary(buffer, {
+      folder: options.folder,
+      filename: `${options.filenamePrefix}_${identifier}_${file.name}`,
+      mimeType: file.type || (isPdf ? "application/pdf" : undefined),
+      ...(options.forceImage ? { resource_type: "image" as const } : {}),
+    });
+
+    const secureUrl = uploadResult?.secure_url?.trim();
+    if (!secureUrl) {
+      console.error("[Student Profile] Cloudinary returned empty secure_url:", uploadResult);
+      return { success: false, error: "Cloudinary upload failed to return a file URL." };
+    }
+
+    const updatedStudent = await Student.findOneAndUpdate(
+      { clerkId: userId },
+      { $set: { [options.field]: secureUrl } },
+      { new: true }
+    ).lean();
+
+    const savedValue = updatedStudent
+      ? (updatedStudent as unknown as Record<string, unknown>)[options.field]
+      : null;
+
+    if (!updatedStudent || savedValue !== secureUrl) {
+      console.error("[Student Profile] MongoDB persistence check failed:", {
+        userId,
+        field: options.field,
+        secureUrl,
+        savedValue,
+      });
+      return {
+        success: false,
+        error: "Upload succeeded, but saving to your profile failed. Please try again.",
+      };
+    }
+
+    revalidatePath("/dashboard/profile");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard", "layout");
+    revalidatePath("/dashboard/settings");
+
+    return { success: true, url: secureUrl };
+  } catch (error) {
+    console.error(`[Student Profile] ${options.field} upload error:`, error);
+    const message =
+      error instanceof Error ? error.message : "Failed to upload file. Please try again.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Dedicated Server Action to upload a student's profile avatar image to Cloudinary
+ * and persist the secure_url in MongoDB.
+ */
+export async function updateProfileImage(formData: FormData): Promise<MediaUploadResult> {
+  return uploadStudentMediaAndPersist({
+    formData,
+    fileKeys: ["file", "avatarFile"],
+    field: "avatar",
+    folder: "college-community/avatars",
+    filenamePrefix: "avatar",
+    forceImage: true,
+    isAllowedFile: (file) => file.type.startsWith("image/"),
+    invalidTypeError: "Please select a valid image file (PNG, JPG, WebP, or GIF).",
+  });
+}
+
+/**
+ * Dedicated Server Action to upload a student's University ID Card (image or PDF)
+ * to Cloudinary and persist the secure_url in MongoDB.
+ */
+export async function uploadIdCard(formData: FormData): Promise<MediaUploadResult> {
+  return uploadStudentMediaAndPersist({
+    formData,
+    fileKeys: ["file", "idCardFile"],
+    field: "idCardUrl",
+    folder: "college-community/id-cards",
+    filenamePrefix: "id_card",
+    forceImage: false,
+    isAllowedFile: (file) =>
+      file.type.startsWith("image/") ||
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf"),
+    invalidTypeError: "Please select a valid image (PNG, JPG, WebP) or PDF document.",
+  });
+}
+
 export interface UpdateProfileInput {
   mobileNumber?: string;
   semesterId?: string;
@@ -310,6 +465,7 @@ export async function updateStudentProfile(
 
     revalidatePath("/dashboard/profile");
     revalidatePath("/dashboard");
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/settings");
 
     return {

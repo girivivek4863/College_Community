@@ -64,8 +64,9 @@ export default async function StudentDashboardPage() {
 
   const user = await currentUser();
   const displayName = student.name || user?.firstName || "Student";
-  const displayAvatar = user?.imageUrl || student.avatar || "";
-  const displayRoll = (student as any).universityRollNo || student.rollNumber || "Not Assigned";
+  // Prioritize custom MongoDB avatar over Clerk's default imageUrl
+  const displayAvatar = student.avatar || user?.imageUrl || "";
+  const displayRoll = (student as { universityRollNo?: string }).universityRollNo || student.rollNumber || "Not Assigned";
   const initials = displayName
     .split(" ")
     .map((n: string) => n[0])

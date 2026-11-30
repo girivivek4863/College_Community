@@ -1,24 +1,32 @@
 "use client";
 
 import { useState, useTransition, useRef } from "react";
-import Image from "next/image";
-import { StudentProfileData, updateStudentProfile } from "@/app/actions/student-profile";
+import { useRouter } from "next/navigation";
+import {
+  StudentProfileData,
+  updateStudentProfile,
+  updateProfileImage,
+  uploadIdCard,
+} from "@/app/actions/student-profile";
 import { getPublicSections } from "@/app/actions/academic-structure";
+
+const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB limit for serverless uploads
 
 interface StudentProfileCardProps {
   initialProfile: StudentProfileData;
 }
 
 export default function StudentProfileCard({ initialProfile }: StudentProfileCardProps) {
+  const router = useRouter();
   const [profile, setProfile] = useState<StudentProfileData>(initialProfile);
   const [isEditing, setIsEditing] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  // Avatar and ID Card states
+  // Avatar and ID Card states (sourced strictly from persisted DB profile)
   const [avatarPreview, setAvatarPreview] = useState<string>(initialProfile.avatar || "");
   const [idCardPreview, setIdCardPreview] = useState<string>(initialProfile.idCardUrl || "");
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [idCardFile, setIdCardFile] = useState<File | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [isUploadingIdCard, setIsUploadingIdCard] = useState(false);
   const [isViewingIdCard, setIsViewingIdCard] = useState(false);
 
   // Form states - Contact Info
@@ -67,44 +75,112 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     .join("")
     .toUpperCase() || "S";
 
-  // Handle avatar image selection
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle avatar image selection -> immediate auto-upload to Cloudinary & MongoDB
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setFeedback({ type: "error", message: "Please select a valid image file (PNG, JPG, WebP)." });
+      setFeedback({ type: "error", message: "Please select a valid image file (PNG, JPG, WebP, or GIF)." });
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setFeedback({ type: "error", message: "Profile photo size must be less than 5MB." });
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setFeedback({
+        type: "error",
+        message: `Profile image size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 4 MB limit.`,
+      });
       return;
     }
 
-    // Keep File for FormData upload and use ObjectURL for preview (no base64 overhead)
-    setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
-    setFeedback({ type: "success", message: "Profile image selected. Click 'Save Changes' to upload to Cloudinary." });
+    setFeedback(null);
+    setIsUploadingAvatar(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await updateProfileImage(formData);
+
+      if (res.success && res.url) {
+        const savedUrl = res.url;
+        setAvatarPreview(savedUrl);
+        setProfile((prev) => ({ ...prev, avatar: savedUrl }));
+        setFeedback({ type: "success", message: "Profile image updated and saved." });
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "error",
+          message: res.error || "Failed to upload profile image. Please try again.",
+        });
+      }
+    } catch (err) {
+      console.error("[StudentProfileCard] Avatar upload failed:", err);
+      setFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "Failed to upload profile image.",
+      });
+    } finally {
+      setIsUploadingAvatar(false);
+    }
   };
 
-  // Handle University ID Card file selection
-  const handleIdCardChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle University ID Card selection -> immediate auto-upload to Cloudinary & MongoDB
+  const handleIdCardChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ type: "error", message: "ID card document size must be less than 10MB." });
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!file.type.startsWith("image/") && !isPdf) {
+      setFeedback({
+        type: "error",
+        message: "Please select a valid image (PNG, JPG, WebP) or PDF document for your ID card.",
+      });
       return;
     }
 
-    // Keep File for FormData upload and use ObjectURL for preview (no base64 overhead)
-    setIdCardFile(file);
-    setIdCardPreview(URL.createObjectURL(file));
-    setFeedback({
-      type: "success",
-      message: "University ID card attached. Click 'Save Changes' to upload to Cloudinary for administrator verification.",
-    });
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setFeedback({
+        type: "error",
+        message: `University ID card size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 4 MB limit.`,
+      });
+      return;
+    }
+
+    setFeedback(null);
+    setIsUploadingIdCard(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await uploadIdCard(formData);
+
+      if (res.success && res.url) {
+        const savedUrl = res.url;
+        setIdCardPreview(savedUrl);
+        setProfile((prev) => ({ ...prev, idCardUrl: savedUrl }));
+        setFeedback({
+          type: "success",
+          message: "University ID card uploaded and saved for administrator verification.",
+        });
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "error",
+          message: res.error || "Failed to upload University ID card. Please try again.",
+        });
+      }
+    } catch (err) {
+      console.error("[StudentProfileCard] ID card upload failed:", err);
+      setFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "Failed to upload University ID card.",
+      });
+    } finally {
+      setIsUploadingIdCard(false);
+    }
   };
 
   // When semester changes during edit, dynamically load sections for that semester
@@ -131,7 +207,6 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     setFeedback(null);
 
     startTransition(async () => {
-      // Build FormData payload for Cloudinary file uploads
       const formData = new FormData();
       formData.append("mobileNumber", mobileNumber.trim());
       formData.append("personalEmail", personalEmail.trim());
@@ -144,8 +219,6 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
       formData.append("classRollNo", classRollNo.trim());
       if (selectedSemesterId) formData.append("semesterId", selectedSemesterId);
       if (selectedSectionId) formData.append("sectionId", selectedSectionId);
-      if (avatarFile) formData.append("avatarFile", avatarFile);
-      if (idCardFile) formData.append("idCardFile", idCardFile);
 
       const res = await updateStudentProfile(formData);
 
@@ -153,7 +226,6 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         setFeedback({ type: "success", message: res.message });
         setIsEditing(false);
 
-        // Update local state display with Cloudinary secure_urls
         const updatedSem = initialProfile.availableSemesters.find((s) => s.id === selectedSemesterId);
         const updatedSec = sectionsList.find((s) => s.id === selectedSectionId);
 
@@ -174,9 +246,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
           semester: updatedSem ? { id: updatedSem.id, name: updatedSem.name } : prev.semester,
           section: updatedSec ? { id: updatedSec.id, name: updatedSec.name } : prev.section,
         }));
-
-        setAvatarFile(null);
-        setIdCardFile(null);
+        router.refresh();
       } else {
         setFeedback({ type: "error", message: res.message });
       }
@@ -185,11 +255,8 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
   const cancelEdit = () => {
     setIsEditing(false);
-    // Reset to last saved profile values
     setAvatarPreview(profile.avatar || "");
     setIdCardPreview(profile.idCardUrl || "");
-    setAvatarFile(null);
-    setIdCardFile(null);
     setMobileNumber(profile.mobileNumber || "");
     setPersonalEmail(profile.personalEmail || "");
     setOfficialEmail(profile.officialEmail || profile.email || "");
@@ -203,6 +270,9 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     setSelectedSectionId(profile.section?.id || "");
     setFeedback(null);
   };
+
+  const isIdCardPdf =
+    idCardPreview.toLowerCase().includes(".pdf") || idCardPreview.includes("/raw/upload/");
 
   return (
     <div className="space-y-6">
@@ -244,6 +314,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         type="file"
         accept="image/*"
         className="hidden"
+        disabled={isUploadingAvatar}
         onChange={handleAvatarChange}
       />
       <input
@@ -251,6 +322,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         type="file"
         accept="image/*,.pdf"
         className="hidden"
+        disabled={isUploadingIdCard}
         onChange={handleIdCardChange}
       />
 
@@ -274,32 +346,51 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                   </div>
                 )}
 
-                {/* Change Profile Image Overlay */}
+                {/* Change Profile Image / Uploading Overlay */}
                 <button
                   type="button"
+                  disabled={isUploadingAvatar}
                   onClick={() => avatarInputRef.current?.click()}
-                  className="absolute inset-0 bg-black/60 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer focus:opacity-100 focus:outline-none"
+                  className={`absolute inset-0 bg-black/60 text-white flex flex-col items-center justify-center transition-opacity duration-200 focus:outline-none ${
+                    isUploadingAvatar
+                      ? "opacity-100 cursor-wait"
+                      : "opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                  }`}
                   title="Change Profile Image"
                 >
-                  <svg className="w-6 h-6 mb-1 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-                  </svg>
-                  <span className="text-[11px] font-semibold text-white px-2">Change Photo</span>
+                  {isUploadingAvatar ? (
+                    <>
+                      <div className="h-6 w-6 mb-1.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span className="text-[11px] font-semibold text-white px-2">Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-6 h-6 mb-1 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                      </svg>
+                      <span className="text-[11px] font-semibold text-white px-2">Change Photo</span>
+                    </>
+                  )}
                 </button>
               </div>
 
               {/* Mobile quick button indicator */}
               <button
                 type="button"
+                disabled={isUploadingAvatar}
                 onClick={() => avatarInputRef.current?.click()}
-                className="sm:hidden absolute -bottom-1.5 -right-1.5 h-8 w-8 rounded-full bg-[#c01026] text-white flex items-center justify-center shadow-md border-2 border-white"
+                className="sm:hidden absolute -bottom-1.5 -right-1.5 h-8 w-8 rounded-full bg-[#c01026] text-white flex items-center justify-center shadow-md border-2 border-white disabled:opacity-60"
                 title="Change Photo"
                 aria-label="Change Photo"
               >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                </svg>
+                {isUploadingAvatar ? (
+                  <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                  </svg>
+                )}
               </button>
             </div>
 
@@ -407,7 +498,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 </span>
                 {idCardPreview ? (
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                    ATTACHED
+                    UPLOADED
                   </span>
                 ) : (
                   <span className="text-[10px] font-semibold text-gray-500 bg-gray-200/80 px-1.5 py-0.5 rounded">
@@ -417,29 +508,40 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               </div>
 
               <p className="text-[11px] text-gray-500 leading-normal">
-                Upload your ID card. This document will be saved in your profile for administrator verification.
+                Upload your ID card (image or PDF, max 4 MB) for administrator verification.
               </p>
 
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
+                  disabled={isUploadingIdCard}
                   onClick={() => idCardInputRef.current?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-semibold text-xs border border-gray-300 shadow-xs transition"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-semibold text-xs border border-gray-300 shadow-xs transition disabled:opacity-60 disabled:cursor-wait"
                 >
-                  <svg className="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                  </svg>
-                  <span>{idCardPreview ? "Change ID Card" : "Upload ID Card"}</span>
+                  {isUploadingIdCard ? (
+                    <>
+                      <div className="h-3.5 w-3.5 border-2 border-gray-600 border-t-transparent rounded-full animate-spin" />
+                      <span>Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                      </svg>
+                      <span>{idCardPreview ? "Replace ID Card" : "Upload ID Card"}</span>
+                    </>
+                  )}
                 </button>
 
                 {idCardPreview && (
                   <button
                     type="button"
+                    disabled={isUploadingIdCard}
                     onClick={() => setIsViewingIdCard(true)}
-                    className="px-2.5 py-1.5 rounded-lg bg-gray-200/70 hover:bg-gray-300 text-gray-700 font-medium text-xs transition"
+                    className="px-2.5 py-1.5 rounded-lg bg-gray-200/70 hover:bg-gray-300 text-gray-700 font-medium text-xs transition shrink-0"
                     title="View uploaded ID card"
                   >
-                    View
+                    View ID Card
                   </button>
                 )}
               </div>
@@ -451,7 +553,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
       {/* ── ID Card Preview Modal ── */}
       {isViewingIdCard && idCardPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <h3 className="font-bold text-gray-900 text-base">Uploaded University ID Card</h3>
               <button
@@ -463,14 +565,32 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               </button>
             </div>
             <div className="max-h-[65vh] overflow-auto rounded-xl border border-gray-200 flex items-center justify-center bg-gray-50 p-2">
-              <img
-                src={idCardPreview}
-                alt="University ID Card"
-                className="max-h-full max-w-full object-contain rounded-lg shadow-xs"
-              />
+              {isIdCardPdf ? (
+                <iframe
+                  src={idCardPreview}
+                  title="University ID Card PDF"
+                  className="w-full h-[60vh] rounded-lg bg-white"
+                />
+              ) : (
+                <img
+                  src={idCardPreview}
+                  alt="University ID Card"
+                  className="max-h-full max-w-full object-contain rounded-lg shadow-xs"
+                />
+              )}
             </div>
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-gray-500">Document saved in your profile.</span>
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <a
+                href={idCardPreview}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition"
+              >
+                <span>Open in New Tab</span>
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                </svg>
+              </a>
               <button
                 type="button"
                 onClick={() => setIsViewingIdCard(false)}

@@ -167,6 +167,13 @@ const studentSchema = new Schema<IStudent>(
 
 // ─── Model (Next.js hot-reload safe) ─────────────────────────────────────────
 
+if (mongoose.models.Student) {
+  const existingPaths = (mongoose.models.Student as { schema?: { paths?: Record<string, unknown> } }).schema?.paths;
+  if (!existingPaths?.avatar || !existingPaths?.idCardUrl) {
+    delete (mongoose.models as Record<string, unknown>).Student;
+  }
+}
+
 const Student: Model<IStudent> =
   mongoose.models.Student ||
   mongoose.model<IStudent>("Student", studentSchema);

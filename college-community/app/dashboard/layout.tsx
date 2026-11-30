@@ -30,8 +30,9 @@ export default async function DashboardLayout({
   }
 
   const displayName = studentDoc.name || user?.firstName || "Student";
-  const displayAvatar = user?.imageUrl || studentDoc.avatar || "";
-  const displayRoll = (studentDoc as any).universityRollNo || studentDoc.rollNumber || "";
+  // Prioritize custom MongoDB avatar over Clerk's default imageUrl
+  const displayAvatar = studentDoc.avatar || user?.imageUrl || "";
+  const displayRoll = (studentDoc as { universityRollNo?: string }).universityRollNo || studentDoc.rollNumber || "";
 
   return (
     <div className="min-h-screen bg-gray-100 text-gray-900">

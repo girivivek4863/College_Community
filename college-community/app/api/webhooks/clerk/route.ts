@@ -112,6 +112,11 @@ export async function POST(req: NextRequest) {
 
       const fullName = `${first_name ?? ""} ${last_name ?? ""}`.trim() || primaryEmail?.split("@")[0];
 
+      const existingStudent = await Student.findOne({ clerkId: id }).select("avatar").lean();
+      const hasCustomAvatar = Boolean(
+        existingStudent?.avatar && existingStudent.avatar.includes("res.cloudinary.com")
+      );
+
       await Student.findOneAndUpdate(
         { clerkId: id },
         {
@@ -119,7 +124,7 @@ export async function POST(req: NextRequest) {
           ...(fullName && { name: fullName }),
           firstName: first_name ?? "",
           lastName: last_name ?? "",
-          avatar: image_url ?? "",
+          ...(!hasCustomAvatar && { avatar: image_url ?? "" }),
         }
       );
 
