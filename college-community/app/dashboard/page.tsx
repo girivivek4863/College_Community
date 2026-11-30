@@ -77,6 +77,23 @@ export default async function StudentDashboardPage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+        {/* ── Blocked Account Alert Banner ── */}
+        {student.verificationStatus === "blocked" && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-300 bg-red-50 px-5 py-4 text-red-900 shadow-sm flex items-start gap-3"
+          >
+            <svg className="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+            </svg>
+            <div>
+              <p className="text-sm font-bold text-red-900">Account Blocked</p>
+              <p className="text-xs text-red-800 mt-0.5">
+                Your account has been blocked by the administrator. Please contact college administration.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* ── 1. Student Identity Card (Glassmorphism & Filtered Content) ── */}
         <section>
@@ -104,16 +121,31 @@ export default async function StudentDashboardPage() {
 
                 {/* Identity Info */}
                 <div className="space-y-2">
-                  {/* Verification Status Pill (Unverified + Warning/Grey + 'i' icon) */}
+                  {/* Verification Status Pill */}
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-neutral-800/90 text-amber-300 border border-amber-400/30 shadow-xs">
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                      <span>Unverified</span>
-                      <span className="text-neutral-400 font-normal">· Pending Admin Review</span>
-                      <svg className="w-3.5 h-3.5 text-amber-400/90 ml-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
-                      </svg>
-                    </span>
+                    {student.verificationStatus === "verified" ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 shadow-xs">
+                        <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                        <span>Verified</span>
+                      </span>
+                    ) : student.verificationStatus === "blocked" ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-950/90 text-red-300 border border-red-500/50 shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+                        <span>Blocked</span>
+                        <span className="text-red-300/80 font-normal">· Contact Administration</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-neutral-800/90 text-amber-300 border border-amber-400/30 shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        <span>Unverified</span>
+                        <span className="text-neutral-400 font-normal">· Pending Admin Review</span>
+                        <svg className="w-3.5 h-3.5 text-amber-400/90 ml-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                        </svg>
+                      </span>
+                    )}
                   </div>
 
                   {/* Prominent Full Name Heading */}

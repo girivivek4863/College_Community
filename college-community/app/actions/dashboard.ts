@@ -7,6 +7,10 @@ import Department from "@/models/Department";
 import Course from "@/models/Course";
 import Semester from "@/models/Semester";
 import Section from "@/models/Section";
+import {
+  resolveVerificationStatus,
+  type StudentVerificationStatus,
+} from "@/lib/student-verification";
 
 export interface DashboardStudentInfo {
   id: string;
@@ -18,6 +22,8 @@ export interface DashboardStudentInfo {
   yearOrSemester: string;
   avatar?: string;
   isOnboarded: boolean;
+  isVerified: boolean;
+  verificationStatus: StudentVerificationStatus;
   departmentId?: string;
   courseId?: string;
   semesterId?: string;
@@ -141,6 +147,8 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
     cohortKey = `${departmentDoc.name} > ${courseDoc.name} > ${semesterDoc.name}`;
   }
 
+  const verificationStatus = resolveVerificationStatus(studentDoc);
+
   const student: DashboardStudentInfo = {
     id: studentDoc._id.toString(),
     clerkId: studentDoc.clerkId,
@@ -151,6 +159,8 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
     yearOrSemester: semesterDoc?.name || studentDoc.yearOrSemester || "Semester 1",
     avatar: studentDoc.avatar,
     isOnboarded: !!studentDoc.isOnboarded,
+    isVerified: verificationStatus === "verified",
+    verificationStatus,
     departmentId: studentDoc.departmentId ? studentDoc.departmentId.toString() : departmentDoc?._id?.toString(),
     courseId: studentDoc.courseId ? studentDoc.courseId.toString() : courseDoc?._id?.toString(),
     semesterId: studentDoc.semesterId ? studentDoc.semesterId.toString() : semesterDoc?._id?.toString(),

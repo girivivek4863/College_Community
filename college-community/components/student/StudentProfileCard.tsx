@@ -9,6 +9,7 @@ import {
   uploadIdCard,
 } from "@/app/actions/student-profile";
 import { getPublicSections } from "@/app/actions/academic-structure";
+import { resolveVerificationStatus } from "@/lib/student-verification";
 
 const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB limit for serverless uploads
 
@@ -28,6 +29,10 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isUploadingIdCard, setIsUploadingIdCard] = useState(false);
   const [isViewingIdCard, setIsViewingIdCard] = useState(false);
+
+  // Derive read-only verification status directly from server props (updated on refresh)
+  const verificationStatus = resolveVerificationStatus(initialProfile);
+  const isBlocked = verificationStatus === "blocked";
 
   // Form states - Contact Info
   const [mobileNumber, setMobileNumber] = useState(initialProfile.mobileNumber || "");
@@ -81,6 +86,14 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     e.target.value = "";
     if (!file) return;
 
+    if (isBlocked) {
+      setFeedback({
+        type: "error",
+        message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+      });
+      return;
+    }
+
     if (!file.type.startsWith("image/")) {
       setFeedback({ type: "error", message: "Please select a valid image file (PNG, JPG, WebP, or GIF)." });
       return;
@@ -130,6 +143,14 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+
+    if (isBlocked) {
+      setFeedback({
+        type: "error",
+        message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+      });
+      return;
+    }
 
     const isPdf =
       file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
@@ -204,6 +225,13 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isBlocked) {
+      setFeedback({
+        type: "error",
+        message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+      });
+      return;
+    }
     setFeedback(null);
 
     startTransition(async () => {
@@ -276,6 +304,24 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
   return (
     <div className="space-y-6">
+      {/* ── Blocked Account Alert Banner ── */}
+      {isBlocked && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-900 shadow-xs flex items-start gap-3"
+        >
+          <svg className="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+          </svg>
+          <div>
+            <p className="text-sm font-bold text-red-900">Account Blocked</p>
+            <p className="text-xs text-red-800 mt-0.5">
+              Your account has been blocked by the administrator. Please contact college administration. Profile editing and uploads are disabled.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ── Feedback Banner ── */}
       {feedback && (
         <div
@@ -314,7 +360,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         type="file"
         accept="image/*"
         className="hidden"
-        disabled={isUploadingAvatar}
+        disabled={isUploadingAvatar || isBlocked}
         onChange={handleAvatarChange}
       />
       <input
@@ -322,7 +368,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         type="file"
         accept="image/*,.pdf"
         className="hidden"
-        disabled={isUploadingIdCard}
+        disabled={isUploadingIdCard || isBlocked}
         onChange={handleIdCardChange}
       />
 
@@ -346,52 +392,56 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                   </div>
                 )}
 
-                {/* Change Profile Image / Uploading Overlay */}
+                {/* Change Profile Image / Uploading Overlay (Disabled when blocked) */}
+                {!isBlocked && (
+                  <button
+                    type="button"
+                    disabled={isUploadingAvatar}
+                    onClick={() => avatarInputRef.current?.click()}
+                    className={`absolute inset-0 bg-black/60 text-white flex flex-col items-center justify-center transition-opacity duration-200 focus:outline-none ${
+                      isUploadingAvatar
+                        ? "opacity-100 cursor-wait"
+                        : "opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                    }`}
+                    title="Change Profile Image"
+                  >
+                    {isUploadingAvatar ? (
+                      <>
+                        <div className="h-6 w-6 mb-1.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span className="text-[11px] font-semibold text-white px-2">Uploading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-6 h-6 mb-1 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                        </svg>
+                        <span className="text-[11px] font-semibold text-white px-2">Change Photo</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {/* Mobile quick button indicator */}
+              {!isBlocked && (
                 <button
                   type="button"
                   disabled={isUploadingAvatar}
                   onClick={() => avatarInputRef.current?.click()}
-                  className={`absolute inset-0 bg-black/60 text-white flex flex-col items-center justify-center transition-opacity duration-200 focus:outline-none ${
-                    isUploadingAvatar
-                      ? "opacity-100 cursor-wait"
-                      : "opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                  }`}
-                  title="Change Profile Image"
+                  className="sm:hidden absolute -bottom-1.5 -right-1.5 h-8 w-8 rounded-full bg-[#c01026] text-white flex items-center justify-center shadow-md border-2 border-white disabled:opacity-60"
+                  title="Change Photo"
+                  aria-label="Change Photo"
                 >
                   {isUploadingAvatar ? (
-                    <>
-                      <div className="h-6 w-6 mb-1.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span className="text-[11px] font-semibold text-white px-2">Uploading...</span>
-                    </>
+                    <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   ) : (
-                    <>
-                      <svg className="w-6 h-6 mb-1 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-                      </svg>
-                      <span className="text-[11px] font-semibold text-white px-2">Change Photo</span>
-                    </>
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                    </svg>
                   )}
                 </button>
-              </div>
-
-              {/* Mobile quick button indicator */}
-              <button
-                type="button"
-                disabled={isUploadingAvatar}
-                onClick={() => avatarInputRef.current?.click()}
-                className="sm:hidden absolute -bottom-1.5 -right-1.5 h-8 w-8 rounded-full bg-[#c01026] text-white flex items-center justify-center shadow-md border-2 border-white disabled:opacity-60"
-                title="Change Photo"
-                aria-label="Change Photo"
-              >
-                {isUploadingAvatar ? (
-                  <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                  </svg>
-                )}
-              </button>
+              )}
             </div>
 
             {/* Core Identity Info */}
@@ -412,10 +462,17 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 </span>
 
                 {/* Verification Status Badge (Strictly read-only for students) */}
-                {profile.isVerified ? (
+                {verificationStatus === "verified" ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                    Verified Student
+                    <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    Verified
+                  </span>
+                ) : verificationStatus === "blocked" ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-600" />
+                    Blocked
                   </span>
                 ) : (
                   <div className="relative group inline-flex items-center">
@@ -443,8 +500,8 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 )}
               </div>
 
-              {/* Note on Verification */}
-              {!profile.isVerified && (
+              {/* Note on Verification (only for unverified accounts) */}
+              {verificationStatus === "unverified" && (
                 <p className="text-[11px] text-amber-700/90 font-medium pt-0.5">
                   ⚠️ Note: Only an admin can verify your account after reviewing your uploaded ID card.
                 </p>
@@ -457,8 +514,10 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
             {!isEditing ? (
               <button
                 type="button"
+                disabled={isBlocked}
                 onClick={() => setIsEditing(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-semibold text-xs shadow-sm shadow-red-950/20 transition"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-semibold text-xs shadow-sm shadow-red-950/20 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                title={isBlocked ? "Editing is disabled while your account is blocked" : "Edit Profile"}
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
@@ -478,7 +537,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 <button
                   type="button"
                   onClick={() => handleSave()}
-                  disabled={isPending}
+                  disabled={isPending || isBlocked}
                   className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-bold text-xs shadow-md shadow-red-950/20 transition disabled:opacity-50"
                 >
                   {isPending && <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
@@ -514,9 +573,9 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={isUploadingIdCard}
+                  disabled={isUploadingIdCard || isBlocked}
                   onClick={() => idCardInputRef.current?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-semibold text-xs border border-gray-300 shadow-xs transition disabled:opacity-60 disabled:cursor-wait"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-semibold text-xs border border-gray-300 shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isUploadingIdCard ? (
                     <>
@@ -1014,10 +1073,15 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
             <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
               <dt className="text-gray-400 font-medium">Verification Status</dt>
               <dd className="mt-1 text-sm flex items-center gap-1.5">
-                {profile.isVerified ? (
+                {verificationStatus === "verified" ? (
                   <span className="text-emerald-700 font-bold flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
                     Verified Student
+                  </span>
+                ) : verificationStatus === "blocked" ? (
+                  <span className="text-red-700 font-bold flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-red-600" />
+                    Blocked
                   </span>
                 ) : (
                   <span className="text-amber-700 font-semibold flex items-center gap-1.5">
@@ -1030,9 +1094,17 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
             <div className="p-3.5 rounded-xl bg-gray-50/80 border border-gray-100">
               <dt className="text-gray-400 font-medium">Account Status</dt>
-              <dd className="text-emerald-700 font-semibold mt-1 text-sm flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Active Student Account
+              <dd
+                className={`font-semibold mt-1 text-sm flex items-center gap-1.5 ${
+                  isBlocked ? "text-red-700" : "text-emerald-700"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isBlocked ? "bg-red-600" : "bg-emerald-500"
+                  }`}
+                />
+                {isBlocked ? "Blocked by Administrator" : "Active Student Account"}
               </dd>
             </div>
           </dl>

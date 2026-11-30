@@ -1,4 +1,10 @@
 import mongoose, { Document, Model, Schema, Types } from "mongoose";
+import {
+  STUDENT_VERIFICATION_STATUSES,
+  type StudentVerificationStatus,
+} from "@/lib/student-verification";
+
+export type { StudentVerificationStatus };
 
 // ─── TypeScript Interface ────────────────────────────────────────────────────
 
@@ -21,6 +27,7 @@ export interface IStudent extends Document {
   role: "student";
   // Expanded Profile Fields
   isVerified: boolean;
+  verificationStatus: StudentVerificationStatus;
   idCardUrl?: string;
   dob?: string;
   gender?: string;
@@ -123,6 +130,12 @@ const studentSchema = new Schema<IStudent>(
       default: false,
       index: true,
     },
+    verificationStatus: {
+      type: String,
+      enum: [...STUDENT_VERIFICATION_STATUSES],
+      default: "unverified",
+      index: true,
+    },
     idCardUrl: {
       type: String,
       trim: true,
@@ -169,7 +182,11 @@ const studentSchema = new Schema<IStudent>(
 
 if (mongoose.models.Student) {
   const existingPaths = (mongoose.models.Student as { schema?: { paths?: Record<string, unknown> } }).schema?.paths;
-  if (!existingPaths?.avatar || !existingPaths?.idCardUrl) {
+  if (
+    !existingPaths?.avatar ||
+    !existingPaths?.idCardUrl ||
+    !existingPaths?.verificationStatus
+  ) {
     delete (mongoose.models as Record<string, unknown>).Student;
   }
 }

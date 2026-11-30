@@ -5,6 +5,12 @@ import Department from "@/models/Department";
 import Course from "@/models/Course";
 import Semester from "@/models/Semester";
 import Section from "@/models/Section";
+import { getAcademicScopeOptions } from "@/app/actions/audience-scope";
+import {
+  getFilteredStudents,
+  getStudentVerificationStats,
+} from "@/app/actions/admin-students";
+import StudentVerificationManager from "@/components/admin/StudentVerificationManager";
 
 export const instant = false;
 
@@ -61,12 +67,23 @@ export default async function AdminDashboardPage() {
   await connection();
   await dbConnect();
 
-  // Fetch all counts in parallel — no sequential waterfall
-  const [deptCount, courseCount, semesterCount, sectionCount] = await Promise.all([
+  // Fetch structure counts, academic hierarchy tree, student verification stats, and initial directory in parallel
+  const [
+    deptCount,
+    courseCount,
+    semesterCount,
+    sectionCount,
+    departments,
+    verificationStats,
+    students,
+  ] = await Promise.all([
     Department.countDocuments(),
     Course.countDocuments(),
     Semester.countDocuments(),
     Section.countDocuments(),
+    getAcademicScopeOptions(),
+    getStudentVerificationStats(),
+    getFilteredStudents(),
   ]);
 
   const stats = [
@@ -188,45 +205,12 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* ── API quick-reference ── */}
-      <div className="rounded-xl border border-gray-200 bg-white px-6 py-5 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">
-          REST API Endpoints
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-                <th className="pb-2 pr-6">Resource</th>
-                <th className="pb-2 pr-6">Collection</th>
-                <th className="pb-2">Single item</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {[
-                ["Departments", "/api/departments", "/api/departments/[id]"],
-                ["Courses",     "/api/courses",     "/api/courses/[id]"],
-                ["Semesters",   "/api/semesters",   "/api/semesters/[id]"],
-                ["Sections",    "/api/sections",    "/api/sections/[id]"],
-              ].map(([resource, collection, single]) => (
-                <tr key={resource} className="text-gray-700">
-                  <td className="py-2 pr-6 font-medium">{resource}</td>
-                  <td className="py-2 pr-6">
-                    <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-800">
-                      {collection}
-                    </code>
-                  </td>
-                  <td className="py-2">
-                    <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-800">
-                      {single}
-                    </code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* ── Student Verification & Directory Module ── */}
+      <StudentVerificationManager
+        initialStats={verificationStats}
+        initialStudents={students}
+        departments={departments}
+      />
 
     </div>
   );

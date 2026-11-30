@@ -10,6 +10,10 @@ import Course from "@/models/Course";
 import Semester from "@/models/Semester";
 import Section from "@/models/Section";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import {
+  resolveVerificationStatus,
+  type StudentVerificationStatus,
+} from "@/lib/student-verification";
 
 export interface StudentProfileData {
   id: string;
@@ -30,6 +34,7 @@ export interface StudentProfileData {
   availableSections: { id: string; name: string }[];
   // Expanded Profile & Verification Fields
   isVerified: boolean;
+  verificationStatus: StudentVerificationStatus;
   idCardUrl?: string;
   dob?: string;
   gender?: string;
@@ -95,6 +100,8 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
     }));
   }
 
+  const verificationStatus = resolveVerificationStatus(studentDoc);
+
   return {
     id: studentDoc._id.toString(),
     clerkId: studentDoc.clerkId,
@@ -134,7 +141,8 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
     availableSemesters,
     availableSections,
     // Expanded Fields
-    isVerified: Boolean(studentDoc.isVerified),
+    isVerified: verificationStatus === "verified",
+    verificationStatus,
     idCardUrl: studentDoc.idCardUrl || "",
     dob: studentDoc.dob || "",
     gender: studentDoc.gender || "",
@@ -204,10 +212,16 @@ async function uploadStudentMediaAndPersist(options: {
     await dbConnect();
 
     const existingStudent = await Student.findOne({ clerkId: userId })
-      .select("_id rollNumber")
+      .select("_id rollNumber verificationStatus isVerified")
       .lean();
     if (!existingStudent) {
       return { success: false, error: "Student record not found." };
+    }
+    if (resolveVerificationStatus(existingStudent) === "blocked") {
+      return {
+        success: false,
+        error: "Your account has been blocked by the administrator. Profile changes are disabled.",
+      };
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
@@ -331,6 +345,12 @@ export async function updateStudentProfile(
   const student = await Student.findOne({ clerkId: userId });
   if (!student) {
     return { success: false, message: "Student record not found." };
+  }
+  if (resolveVerificationStatus(student) === "blocked") {
+    return {
+      success: false,
+      message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+    };
   }
 
   let mobileNumber: string | undefined;
