@@ -6,10 +6,10 @@ import mongoose from "mongoose";
 import { verifyAdminJwt } from "@/lib/auth/jwt";
 import { dbConnect } from "@/lib/db/connect";
 import Student from "@/models/Student";
-import "@/models/Department";
-import "@/models/Course";
-import "@/models/Semester";
-import "@/models/Section";
+import Department from "@/models/Department";
+import Course from "@/models/Course";
+import Semester from "@/models/Semester";
+import Section from "@/models/Section";
 import {
   resolveVerificationStatus,
   STUDENT_VERIFICATION_STATUSES,
@@ -368,6 +368,237 @@ export async function updateStudentVerificationStatus({
         error instanceof Error
           ? error.message
           : "Failed to update student verification status.",
+    };
+  }
+}
+
+export interface AdminUpdateStudentDetailsInput {
+  id: string;
+  name: string;
+  universityRollNo: string;
+  studentId?: string;
+  classRollNo?: string;
+  departmentId?: string;
+  courseId?: string;
+  semesterId?: string;
+  sectionId?: string;
+  mobile?: string;
+  officialEmail?: string;
+  personalEmail?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  bloodGroup?: string;
+}
+
+function getMongoErrorCode(err: unknown): number | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const obj = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof obj.code === "number") return obj.code;
+  if (typeof obj.cause?.code === "number") return obj.cause.code;
+  return undefined;
+}
+
+/**
+ * Allows an authenticated admin to edit a student's profile & academic details
+ * directly from the Student Review Modal.
+ */
+export async function updateStudentDetailsByAdmin(
+  input: AdminUpdateStudentDetailsInput
+): Promise<{
+  success: boolean;
+  message: string;
+  student?: AdminStudentItem;
+}> {
+  await requireAdmin();
+
+  const { id } = input;
+  if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+    return { success: false, message: "Invalid student record ID." };
+  }
+
+  const trimmedName = (input.name || "").trim();
+  if (!trimmedName) {
+    return { success: false, message: "Student full name is required." };
+  }
+
+  const trimmedRollNo = (input.universityRollNo || "").trim();
+  if (!trimmedRollNo) {
+    return { success: false, message: "University Roll No is required." };
+  }
+
+  const nameParts = trimmedName.split(/\s+/).filter(Boolean);
+  const firstName = nameParts[0] || "";
+  const lastName = nameParts.slice(1).join(" ");
+
+  const deptId = (input.departmentId || "").trim();
+  const courseId = (input.courseId || "").trim();
+  const semId = (input.semesterId || "").trim();
+  const secId = (input.sectionId || "").trim();
+
+  if (deptId && !mongoose.Types.ObjectId.isValid(deptId)) {
+    return { success: false, message: "Invalid department selection." };
+  }
+  if (courseId && !mongoose.Types.ObjectId.isValid(courseId)) {
+    return { success: false, message: "Invalid course selection." };
+  }
+  if (semId && !mongoose.Types.ObjectId.isValid(semId)) {
+    return { success: false, message: "Invalid semester selection." };
+  }
+  if (secId && !mongoose.Types.ObjectId.isValid(secId)) {
+    return { success: false, message: "Invalid section selection." };
+  }
+
+  try {
+    await dbConnect();
+
+    const setFields: Record<string, unknown> = {
+      name: trimmedName,
+      firstName,
+      lastName,
+      universityRollNo: trimmedRollNo,
+      rollNumber: trimmedRollNo,
+      studentId: (input.studentId || "").trim(),
+      classRollNo: (input.classRollNo || "").trim(),
+      mobileNumber: (input.mobile || "").trim(),
+      officialEmail: (input.officialEmail || "").trim(),
+      personalEmail: (input.personalEmail || "").trim(),
+      dob: (input.dateOfBirth || "").trim(),
+      gender: (input.gender || "").trim(),
+      bloodGroup: (input.bloodGroup || "").trim(),
+    };
+    const unsetFields: Record<string, 1> = {};
+
+    let deptDoc: { _id: mongoose.Types.ObjectId; name?: string } | null = null;
+    if (deptId) {
+      deptDoc = (await Department.findById(deptId).select("name").lean()) as {
+        _id: mongoose.Types.ObjectId;
+        name?: string;
+      } | null;
+      if (!deptDoc) {
+        return { success: false, message: "Selected department does not exist." };
+      }
+      setFields.departmentId = deptDoc._id;
+    } else {
+      unsetFields.departmentId = 1;
+    }
+
+    let courseDoc: {
+      _id: mongoose.Types.ObjectId;
+      name?: string;
+      departmentId?: mongoose.Types.ObjectId;
+    } | null = null;
+    if (courseId) {
+      courseDoc = (await Course.findById(courseId).select("name departmentId").lean()) as {
+        _id: mongoose.Types.ObjectId;
+        name?: string;
+        departmentId?: mongoose.Types.ObjectId;
+      } | null;
+      if (!courseDoc) {
+        return { success: false, message: "Selected course does not exist." };
+      }
+      if (deptDoc && courseDoc.departmentId && !courseDoc.departmentId.equals(deptDoc._id)) {
+        return {
+          success: false,
+          message: "Selected course does not belong to the selected department.",
+        };
+      }
+      setFields.courseId = courseDoc._id;
+      setFields.branch = courseDoc.name || deptDoc?.name || "";
+    } else {
+      unsetFields.courseId = 1;
+      setFields.branch = deptDoc?.name || "";
+    }
+
+    let semDoc: {
+      _id: mongoose.Types.ObjectId;
+      name?: string;
+      number?: number;
+      courseId?: mongoose.Types.ObjectId;
+    } | null = null;
+    if (semId) {
+      semDoc = (await Semester.findById(semId).select("name number courseId").lean()) as {
+        _id: mongoose.Types.ObjectId;
+        name?: string;
+        number?: number;
+        courseId?: mongoose.Types.ObjectId;
+      } | null;
+      if (!semDoc) {
+        return { success: false, message: "Selected semester does not exist." };
+      }
+      if (courseDoc && semDoc.courseId && !semDoc.courseId.equals(courseDoc._id)) {
+        return {
+          success: false,
+          message: "Selected semester does not belong to the selected course.",
+        };
+      }
+      setFields.semesterId = semDoc._id;
+      setFields.yearOrSemester = semDoc.name || `Semester ${semDoc.number || 1}`;
+    } else {
+      unsetFields.semesterId = 1;
+      setFields.yearOrSemester = "";
+    }
+
+    if (secId) {
+      const secDoc = (await Section.findById(secId).select("name semesterId").lean()) as {
+        _id: mongoose.Types.ObjectId;
+        name?: string;
+        semesterId?: mongoose.Types.ObjectId;
+      } | null;
+      if (!secDoc) {
+        return { success: false, message: "Selected section does not exist." };
+      }
+      if (semDoc && secDoc.semesterId && !secDoc.semesterId.equals(semDoc._id)) {
+        return {
+          success: false,
+          message: "Selected section does not belong to the selected semester.",
+        };
+      }
+      setFields.sectionId = secDoc._id;
+    } else {
+      unsetFields.sectionId = 1;
+    }
+
+    const updateQuery: Record<string, unknown> = { $set: setFields };
+    if (Object.keys(unsetFields).length > 0) {
+      updateQuery.$unset = unsetFields;
+    }
+
+    const updated = await Student.findByIdAndUpdate(id, updateQuery, {
+      new: true,
+      runValidators: true,
+    })
+      .populate("departmentId", "name")
+      .populate("courseId", "name")
+      .populate("semesterId", "name number")
+      .populate("sectionId", "name")
+      .lean();
+
+    if (!updated) {
+      return { success: false, message: "Student record not found." };
+    }
+
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/dashboard/profile");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard", "layout");
+
+    return {
+      success: true,
+      message: `${trimmedName}'s details have been updated.`,
+      student: mapStudentDoc(updated as unknown as Record<string, unknown>),
+    };
+  } catch (error) {
+    console.error("[Admin Students] Failed to update student details:", error);
+    if (getMongoErrorCode(error) === 11000) {
+      return {
+        success: false,
+        message: "Duplicate conflict: another student already uses this University Roll No or Email.",
+      };
+    }
+    return {
+      success: false,
+      message:
+        error instanceof Error ? error.message : "Failed to update student details.",
     };
   }
 }

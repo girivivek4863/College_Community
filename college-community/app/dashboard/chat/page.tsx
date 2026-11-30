@@ -1,8 +1,9 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { getAccessibleChannels, getMessages } from "@/app/actions/chat";
-import Student from "@/models/Student";
+import { verifyStudentAccess } from "@/lib/student-access";
 import ChatRoom from "@/components/student/ChatRoom";
+import VerificationRequiredCard from "@/components/student/VerificationRequiredCard";
 
 export const metadata = {
   title: "Community Chat & Forums — Student Hub",
@@ -16,14 +17,23 @@ export default async function StudentChatPage() {
     redirect("/sign-in");
   }
 
-  const [channels, user, studentDoc] = await Promise.all([
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    if (access.reason === "not_found") redirect("/onboarding");
+    return (
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 pb-16">
+        <VerificationRequiredCard moduleName="Community Chat" />
+      </main>
+    );
+  }
+
+  const [channels, user] = await Promise.all([
     getAccessibleChannels(),
     currentUser(),
-    Student.findOne({ clerkId: userId }).lean(),
   ]);
 
   const studentName =
-    studentDoc?.name ||
+    (access.student.name as string) ||
     (user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "Student");
 
   const initialActiveChannelId = channels[0]?.id || "";

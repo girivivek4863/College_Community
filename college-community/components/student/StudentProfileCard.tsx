@@ -38,7 +38,9 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
   // Derive read-only verification status directly from server props (updated on refresh)
   const verificationStatus = resolveVerificationStatus(initialProfile);
+  const isVerified = verificationStatus === "verified";
   const isBlocked = verificationStatus === "blocked";
+  const isProfileLocked = isVerified || isBlocked;
 
   // Form states - Contact Info
   const [mobileNumber, setMobileNumber] = useState(initialProfile.mobileNumber || "");
@@ -96,7 +98,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     if (isBlocked) {
       setFeedback({
         type: "error",
-        message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+        message: "Your account is blocked by the administrator.",
       });
       return;
     }
@@ -159,7 +161,15 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     if (isBlocked) {
       setFeedback({
         type: "error",
-        message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+        message: "Your account is blocked by the administrator.",
+      });
+      return;
+    }
+
+    if (isVerified) {
+      setFeedback({
+        type: "error",
+        message: "ID card cannot be modified after verification.",
       });
       return;
     }
@@ -254,7 +264,15 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     if (isBlocked) {
       setFeedback({
         type: "error",
-        message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+        message: "Your account is blocked by the administrator.",
+      });
+      return;
+    }
+
+    if (isVerified) {
+      setFeedback({
+        type: "error",
+        message: "Verified profile details are locked. Please contact an administrator to make changes.",
       });
       return;
     }
@@ -542,10 +560,15 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 )}
               </div>
 
-              {/* Note on Verification (only for unverified accounts) */}
+              {/* Note on Verification */}
               {verificationStatus === "unverified" && (
                 <p className="text-[11px] text-amber-700/90 font-medium pt-0.5">
                   ⚠️ Note: Only an admin can verify your account after reviewing your uploaded ID card.
+                </p>
+              )}
+              {isVerified && (
+                <p className="text-[11px] text-emerald-700/90 font-medium pt-0.5">
+                  🔒 Verified profile details are locked to protect identity integrity. Contact the college admin to request any updates.
                 </p>
               )}
             </div>
@@ -553,13 +576,22 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
           {/* Action Area: Edit Profile button & ID Card Upload Area */}
           <div className="flex flex-col sm:flex-row lg:flex-col items-center lg:items-end gap-3 w-full lg:w-auto shrink-0">
-            {!isEditing ? (
+            {isProfileLocked ? (
+              isVerified && (
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-xs">
+                  <svg className="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                  </svg>
+                  <span>Verified · Details Locked</span>
+                </div>
+              )
+            ) : !isEditing ? (
               <button
                 type="button"
-                disabled={isBlocked}
+                disabled={isProfileLocked}
                 onClick={() => setIsEditing(true)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-semibold text-xs shadow-sm shadow-red-950/20 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                title={isBlocked ? "Editing is disabled while your account is blocked" : "Edit Profile"}
+                title="Edit Profile"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
@@ -579,7 +611,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                 <button
                   type="button"
                   onClick={() => handleSave()}
-                  disabled={isPending || isBlocked}
+                  disabled={isPending || isProfileLocked}
                   className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#c01026] hover:bg-[#a00d20] text-white font-bold text-xs shadow-md shadow-red-950/20 transition disabled:opacity-50"
                 >
                   {isPending && <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
@@ -613,7 +645,9 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               </div>
 
               <p className="text-[11px] text-gray-600 leading-relaxed">
-                Please upload both sides (Front &amp; Back) of your University ID Card. The back side barcode is required for admin verification.
+                {isVerified
+                  ? "ID Card locked after verification. You can preview both uploaded sides below."
+                  : "Please upload both sides (Front & Back) of your University ID Card. The back side barcode is required for admin verification."}
               </p>
 
               {/* 2 Separate Upload Slots (Side-by-side on desktop, stacked on mobile) */}
@@ -656,37 +690,45 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={slot.isUploading || isBlocked}
-                        onClick={() => slot.inputRef.current?.click()}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-gray-50 hover:bg-gray-100 text-gray-700 font-semibold text-[11px] border border-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {slot.isUploading ? (
-                          <>
-                            <div className="h-3 w-3 border-2 border-gray-600 border-t-transparent rounded-full animate-spin" />
-                            <span>Uploading...</span>
-                          </>
-                        ) : (
-                          <>
-                            <svg className="w-3 h-3 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                            </svg>
-                            <span>{slot.url ? "Replace" : "Upload"}</span>
-                          </>
-                        )}
-                      </button>
+                      {!isProfileLocked && (
+                        <button
+                          type="button"
+                          disabled={slot.isUploading || isProfileLocked}
+                          onClick={() => slot.inputRef.current?.click()}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-gray-50 hover:bg-gray-100 text-gray-700 font-semibold text-[11px] border border-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {slot.isUploading ? (
+                            <>
+                              <div className="h-3 w-3 border-2 border-gray-600 border-t-transparent rounded-full animate-spin" />
+                              <span>Uploading...</span>
+                            </>
+                          ) : (
+                            <>
+                              <svg className="w-3 h-3 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                              </svg>
+                              <span>{slot.url ? "Replace" : "Upload"}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
 
-                      {slot.url && (
+                      {slot.url ? (
                         <button
                           type="button"
                           disabled={slot.isUploading}
                           onClick={() => setViewingIdCardSide(slot.side)}
-                          className="px-2 py-1.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[11px] border border-indigo-200/70 transition shrink-0"
+                          className={`${isProfileLocked ? "flex-1 inline-flex items-center justify-center" : "shrink-0"} px-2 py-1.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[11px] border border-indigo-200/70 transition`}
                           title={slot.viewLabel}
                         >
                           {slot.viewLabel}
                         </button>
+                      ) : (
+                        isProfileLocked && (
+                          <span className="flex-1 text-center px-2 py-1.5 rounded-md bg-gray-50 text-gray-400 font-medium text-[11px] border border-gray-200">
+                            Not Uploaded (Locked)
+                          </span>
+                        )
                       )}
                     </div>
                   </div>

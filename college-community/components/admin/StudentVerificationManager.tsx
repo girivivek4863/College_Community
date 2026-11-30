@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import ToastContainer, { type ToastMessage } from "@/components/admin/Toast";
 import {
   getFilteredStudents,
+  updateStudentDetailsByAdmin,
   updateStudentVerificationStatus,
   type AdminStudentItem,
   type StudentVerificationStats,
@@ -18,6 +19,50 @@ interface StudentVerificationManagerProps {
 }
 
 type StatusTab = "all" | StudentVerificationStatus;
+
+interface StudentEditFormState {
+  name: string;
+  universityRollNo: string;
+  studentId: string;
+  classRollNo: string;
+  departmentId: string;
+  courseId: string;
+  semesterId: string;
+  sectionId: string;
+  mobile: string;
+  officialEmail: string;
+  personalEmail: string;
+  dateOfBirth: string;
+  gender: string;
+  bloodGroup: string;
+}
+
+function normalizeDateInput(raw: string): string {
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString().slice(0, 10);
+}
+
+function buildEditFormFromStudent(student: AdminStudentItem): StudentEditFormState {
+  return {
+    name: student.name || "",
+    universityRollNo: student.universityRollNo || student.rollNumber || "",
+    studentId: student.studentId || "",
+    classRollNo: student.classRollNo || "",
+    departmentId: student.department?.id || "",
+    courseId: student.course?.id || "",
+    semesterId: student.semester?.id || "",
+    sectionId: student.section?.id || "",
+    mobile: student.mobile || "",
+    officialEmail: student.officialEmail || "",
+    personalEmail: student.personalEmail || "",
+    dateOfBirth: normalizeDateInput(student.dateOfBirth),
+    gender: student.gender || "",
+    bloodGroup: student.bloodGroup || "",
+  };
+}
 
 function isPdfDocument(url: string): boolean {
   const lower = url.toLowerCase();
@@ -168,9 +213,12 @@ export default function StudentVerificationManager({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusTab, setStatusTab] = useState<StatusTab>("all");
 
-  // Modal & status update state
+  // Modal, edit details & status update state
   const [selectedStudent, setSelectedStudent] = useState<AdminStudentItem | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState<StudentVerificationStatus | null>(null);
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [editForm, setEditForm] = useState<StudentEditFormState | null>(null);
   const [modalFeedback, setModalFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -186,18 +234,32 @@ export default function StudentVerificationManager({
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const openStudentModal = useCallback((student: AdminStudentItem) => {
+    setSelectedStudent(student);
+    setModalFeedback(null);
+    setIsEditingDetails(false);
+    setEditForm(null);
+  }, []);
+
+  const closeStudentModal = useCallback(() => {
+    if (isSavingDetails) return;
+    setSelectedStudent(null);
+    setModalFeedback(null);
+    setIsEditingDetails(false);
+    setEditForm(null);
+  }, [isSavingDetails]);
+
   // Close review modal on Escape key
   useEffect(() => {
     if (!selectedStudent) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setSelectedStudent(null);
-        setModalFeedback(null);
+        closeStudentModal();
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [selectedStudent]);
+  }, [selectedStudent, closeStudentModal]);
 
   // Cascading dropdown options derived from Academic Structure tree
   const selectedDept = useMemo(
@@ -364,6 +426,98 @@ export default function StudentVerificationManager({
       addToast(errMsg, "error");
     } finally {
       setUpdatingStatus(null);
+    }
+  };
+
+  // Cascading hierarchy options inside the Admin Edit Details modal form
+  const editDept = useMemo(
+    () => (editForm ? departments.find((d) => d.id === editForm.departmentId) || null : null),
+    [departments, editForm]
+  );
+  const editAvailableCourses = useMemo(() => editDept?.courses || [], [editDept]);
+
+  const editCourse = useMemo(
+    () => (editForm ? editAvailableCourses.find((c) => c.id === editForm.courseId) || null : null),
+    [editAvailableCourses, editForm]
+  );
+  const editAvailableSemesters = useMemo(() => editCourse?.semesters || [], [editCourse]);
+
+  const editSemester = useMemo(
+    () =>
+      editForm ? editAvailableSemesters.find((s) => s.id === editForm.semesterId) || null : null,
+    [editAvailableSemesters, editForm]
+  );
+  const editAvailableSections = useMemo(() => editSemester?.sections || [], [editSemester]);
+
+  const startEditDetails = () => {
+    if (!selectedStudent) return;
+    setEditForm(buildEditFormFromStudent(selectedStudent));
+    setModalFeedback(null);
+    setIsEditingDetails(true);
+  };
+
+  const cancelEditDetails = () => {
+    if (isSavingDetails) return;
+    setIsEditingDetails(false);
+    setEditForm(null);
+  };
+
+  const handleSaveDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudent || !editForm || isSavingDetails) return;
+
+    if (!editForm.name.trim()) {
+      setModalFeedback({ type: "error", message: "Student full name cannot be empty." });
+      return;
+    }
+    if (!editForm.universityRollNo.trim()) {
+      setModalFeedback({ type: "error", message: "University Roll No cannot be empty." });
+      return;
+    }
+
+    setIsSavingDetails(true);
+    setModalFeedback(null);
+
+    try {
+      const res = await updateStudentDetailsByAdmin({
+        id: selectedStudent.id,
+        name: editForm.name,
+        universityRollNo: editForm.universityRollNo,
+        studentId: editForm.studentId,
+        classRollNo: editForm.classRollNo,
+        departmentId: editForm.departmentId,
+        courseId: editForm.courseId,
+        semesterId: editForm.semesterId,
+        sectionId: editForm.sectionId,
+        mobile: editForm.mobile,
+        officialEmail: editForm.officialEmail,
+        personalEmail: editForm.personalEmail,
+        dateOfBirth: editForm.dateOfBirth,
+        gender: editForm.gender,
+        bloodGroup: editForm.bloodGroup,
+      });
+
+      if (res.success && res.student) {
+        const updated = res.student;
+        setSelectedStudent(updated);
+        setStudents((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        setIsEditingDetails(false);
+        setEditForm(null);
+        setModalFeedback({ type: "success", message: res.message });
+        addToast(res.message, "success");
+      } else {
+        const errMsg = res.message || "Failed to update student details.";
+        setModalFeedback({ type: "error", message: errMsg });
+        addToast(errMsg, "error");
+      }
+    } catch (err) {
+      console.error("[StudentVerificationManager] Save details failed:", err);
+      const errMsg =
+        err instanceof Error ? err.message : "Unexpected error updating student details.";
+      setModalFeedback({ type: "error", message: errMsg });
+      addToast(errMsg, "error");
+    } finally {
+      setIsSavingDetails(false);
     }
   };
 
@@ -752,10 +906,7 @@ export default function StudentVerificationManager({
                       <td className="px-6 py-3.5 whitespace-nowrap text-right">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedStudent(student);
-                            setModalFeedback(null);
-                          }}
+                          onClick={() => openStudentModal(student)}
                           className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 transition"
                         >
                           View Details
@@ -783,10 +934,7 @@ export default function StudentVerificationManager({
       {selectedStudent && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => {
-            setSelectedStudent(null);
-            setModalFeedback(null);
-          }}
+          onClick={closeStudentModal}
         >
           <div
             role="dialog"
@@ -820,19 +968,37 @@ export default function StudentVerificationManager({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedStudent(null);
-                  setModalFeedback(null);
-                }}
-                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
-                aria-label="Close modal"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {!isEditingDetails ? (
+                  <button
+                    type="button"
+                    disabled={updatingStatus !== null}
+                    onClick={startEditDetails}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition disabled:opacity-50"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
+                    </svg>
+                    <span>Edit Details</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                    Editing Mode
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isSavingDetails}
+                  onClick={closeStudentModal}
+                  className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition disabled:opacity-40"
+                  aria-label="Close modal"
+                >
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div className="p-6 space-y-6">
@@ -849,83 +1015,484 @@ export default function StudentVerificationManager({
                 </div>
               )}
 
-              {/* Academic & Profile Details Grid */}
+              {/* Academic & Profile Details Grid OR Editable Form */}
               <div className="space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                  Student Profile &amp; Academic Details
-                </h4>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">University Roll No</dt>
-                    <dd className="text-gray-900 font-mono font-bold mt-0.5">
-                      {selectedStudent.universityRollNo || selectedStudent.rollNumber || "Not Assigned"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Student ID</dt>
-                    <dd className="text-gray-900 font-mono font-semibold mt-0.5">
-                      {selectedStudent.studentId || "Not Assigned"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Class Roll No</dt>
-                    <dd className="text-gray-900 font-mono font-semibold mt-0.5">
-                      {selectedStudent.classRollNo || "Not Assigned"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3 sm:col-span-2 lg:col-span-3">
-                    <dt className="text-gray-400 font-medium">Academic Hierarchy</dt>
-                    <dd className="text-gray-900 font-semibold mt-0.5">
-                      {formatHierarchy(selectedStudent)}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Mobile Number</dt>
-                    <dd className="text-gray-900 font-mono font-semibold mt-0.5">
-                      {selectedStudent.mobile || "Not Provided"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Official Email</dt>
-                    <dd className="text-gray-900 font-medium mt-0.5 truncate" title={selectedStudent.officialEmail}>
-                      {selectedStudent.officialEmail || "Not Provided"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Personal Email</dt>
-                    <dd className="text-gray-900 font-medium mt-0.5 truncate" title={selectedStudent.personalEmail}>
-                      {selectedStudent.personalEmail || "Not Provided"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Date of Birth</dt>
-                    <dd className="text-gray-900 font-semibold mt-0.5">
-                      {selectedStudent.dateOfBirth
-                        ? new Date(selectedStudent.dateOfBirth).toLocaleDateString("en-IN", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })
-                        : "Not Provided"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Gender / Blood Group</dt>
-                    <dd className="text-gray-900 font-semibold mt-0.5">
-                      {selectedStudent.gender || "—"} / {selectedStudent.bloodGroup || "—"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
-                    <dt className="text-gray-400 font-medium">Registered On</dt>
-                    <dd className="text-gray-900 font-medium mt-0.5">
-                      {new Date(selectedStudent.createdAt).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </dd>
-                  </div>
-                </dl>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Student Profile &amp; Academic Details
+                  </h4>
+                  {isEditingDetails && (
+                    <span className="text-[11px] font-medium text-gray-500">
+                      Fields marked * are required
+                    </span>
+                  )}
+                </div>
+
+                {isEditingDetails && editForm ? (
+                  <form
+                    onSubmit={handleSaveDetails}
+                    className="rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4 space-y-4"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                      {/* Full Name */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-name"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Full Name *
+                        </label>
+                        <input
+                          id="admin-edit-name"
+                          type="text"
+                          required
+                          value={editForm.name}
+                          onChange={(e) =>
+                            setEditForm((prev) => (prev ? { ...prev, name: e.target.value } : prev))
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* University Roll No */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-uni-roll"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          University Roll No *
+                        </label>
+                        <input
+                          id="admin-edit-uni-roll"
+                          type="text"
+                          required
+                          value={editForm.universityRollNo}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, universityRollNo: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-mono font-semibold text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Student ID */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-student-id"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Student ID
+                        </label>
+                        <input
+                          id="admin-edit-student-id"
+                          type="text"
+                          value={editForm.studentId}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, studentId: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-mono font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Class Roll No */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-class-roll"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Class Roll No
+                        </label>
+                        <input
+                          id="admin-edit-class-roll"
+                          type="text"
+                          value={editForm.classRollNo}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, classRollNo: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-mono font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Mobile Number */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-mobile"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Mobile Number
+                        </label>
+                        <input
+                          id="admin-edit-mobile"
+                          type="tel"
+                          value={editForm.mobile}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, mobile: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-mono font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Date of Birth */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-dob"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Date of Birth
+                        </label>
+                        <input
+                          id="admin-edit-dob"
+                          type="date"
+                          value={editForm.dateOfBirth}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, dateOfBirth: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Official Email */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-official-email"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Official Email
+                        </label>
+                        <input
+                          id="admin-edit-official-email"
+                          type="email"
+                          value={editForm.officialEmail}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, officialEmail: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Personal Email */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-personal-email"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Personal Email
+                        </label>
+                        <input
+                          id="admin-edit-personal-email"
+                          type="email"
+                          value={editForm.personalEmail}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, personalEmail: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        />
+                      </div>
+
+                      {/* Gender */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-gender"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Gender
+                        </label>
+                        <select
+                          id="admin-edit-gender"
+                          value={editForm.gender}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, gender: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        >
+                          <option value="">-- Select Gender --</option>
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                          <option value="Other">Other</option>
+                          <option value="Prefer not to say">Prefer not to say</option>
+                        </select>
+                      </div>
+
+                      {/* Blood Group */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-blood-group"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Blood Group
+                        </label>
+                        <select
+                          id="admin-edit-blood-group"
+                          value={editForm.bloodGroup}
+                          onChange={(e) =>
+                            setEditForm((prev) =>
+                              prev ? { ...prev, bloodGroup: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        >
+                          <option value="">-- Select Blood Group --</option>
+                          <option value="A+">A+</option>
+                          <option value="A-">A-</option>
+                          <option value="B+">B+</option>
+                          <option value="B-">B-</option>
+                          <option value="O+">O+</option>
+                          <option value="O-">O-</option>
+                          <option value="AB+">AB+</option>
+                          <option value="AB-">AB-</option>
+                        </select>
+                      </div>
+
+                      {/* 4 Cascading Academic Hierarchy Dropdowns */}
+                      <div>
+                        <label
+                          htmlFor="admin-edit-department"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Department
+                        </label>
+                        <select
+                          id="admin-edit-department"
+                          value={editForm.departmentId}
+                          onChange={(e) => {
+                            const nextDeptId = e.target.value;
+                            setEditForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    departmentId: nextDeptId,
+                                    courseId: "",
+                                    semesterId: "",
+                                    sectionId: "",
+                                  }
+                                : prev
+                            );
+                          }}
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                        >
+                          <option value="">-- Select Department --</option>
+                          {departments.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="admin-edit-course"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Course
+                        </label>
+                        <select
+                          id="admin-edit-course"
+                          value={editForm.courseId}
+                          disabled={!editForm.departmentId}
+                          onChange={(e) => {
+                            const nextCourseId = e.target.value;
+                            setEditForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    courseId: nextCourseId,
+                                    semesterId: "",
+                                    sectionId: "",
+                                  }
+                                : prev
+                            );
+                          }}
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none disabled:bg-gray-100 disabled:text-gray-400"
+                        >
+                          <option value="">
+                            {editForm.departmentId ? "-- Select Course --" : "Select Department first"}
+                          </option>
+                          {editAvailableCourses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="admin-edit-semester"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Semester
+                        </label>
+                        <select
+                          id="admin-edit-semester"
+                          value={editForm.semesterId}
+                          disabled={!editForm.courseId}
+                          onChange={(e) => {
+                            const nextSemesterId = e.target.value;
+                            setEditForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    semesterId: nextSemesterId,
+                                    sectionId: "",
+                                  }
+                                : prev
+                            );
+                          }}
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none disabled:bg-gray-100 disabled:text-gray-400"
+                        >
+                          <option value="">
+                            {editForm.courseId ? "-- Select Semester --" : "Select Course first"}
+                          </option>
+                          {editAvailableSemesters.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="admin-edit-section"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-gray-700 mb-1"
+                        >
+                          Section
+                        </label>
+                        <select
+                          id="admin-edit-section"
+                          value={editForm.sectionId}
+                          disabled={!editForm.semesterId}
+                          onChange={(e) => {
+                            const nextSectionId = e.target.value;
+                            setEditForm((prev) =>
+                              prev ? { ...prev, sectionId: nextSectionId } : prev
+                            );
+                          }}
+                          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none disabled:bg-gray-100 disabled:text-gray-400"
+                        >
+                          <option value="">
+                            {editForm.semesterId ? "-- Select Section --" : "Select Semester first"}
+                          </option>
+                          {editAvailableSections.map((sec) => (
+                            <option key={sec.id} value={sec.id}>
+                              Section {sec.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-indigo-200/70">
+                      <button
+                        type="button"
+                        disabled={isSavingDetails}
+                        onClick={cancelEditDetails}
+                        className="rounded-xl bg-white hover:bg-gray-100 border border-gray-300 px-4 py-2 text-xs font-semibold text-gray-700 transition disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSavingDetails}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-60"
+                      >
+                        {isSavingDetails && (
+                          <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        )}
+                        <span>{isSavingDetails ? "Saving..." : "Save Changes"}</span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">University Roll No</dt>
+                      <dd className="text-gray-900 font-mono font-bold mt-0.5">
+                        {selectedStudent.universityRollNo || selectedStudent.rollNumber || "Not Assigned"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Student ID</dt>
+                      <dd className="text-gray-900 font-mono font-semibold mt-0.5">
+                        {selectedStudent.studentId || "Not Assigned"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Class Roll No</dt>
+                      <dd className="text-gray-900 font-mono font-semibold mt-0.5">
+                        {selectedStudent.classRollNo || "Not Assigned"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3 sm:col-span-2 lg:col-span-3">
+                      <dt className="text-gray-400 font-medium">Academic Hierarchy</dt>
+                      <dd className="text-gray-900 font-semibold mt-0.5">
+                        {formatHierarchy(selectedStudent)}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Mobile Number</dt>
+                      <dd className="text-gray-900 font-mono font-semibold mt-0.5">
+                        {selectedStudent.mobile || "Not Provided"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Official Email</dt>
+                      <dd className="text-gray-900 font-medium mt-0.5 truncate" title={selectedStudent.officialEmail}>
+                        {selectedStudent.officialEmail || "Not Provided"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Personal Email</dt>
+                      <dd className="text-gray-900 font-medium mt-0.5 truncate" title={selectedStudent.personalEmail}>
+                        {selectedStudent.personalEmail || "Not Provided"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Date of Birth</dt>
+                      <dd className="text-gray-900 font-semibold mt-0.5">
+                        {selectedStudent.dateOfBirth
+                          ? new Date(selectedStudent.dateOfBirth).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "Not Provided"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Gender / Blood Group</dt>
+                      <dd className="text-gray-900 font-semibold mt-0.5">
+                        {selectedStudent.gender || "—"} / {selectedStudent.bloodGroup || "—"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 border border-gray-100 p-3">
+                      <dt className="text-gray-400 font-medium">Registered On</dt>
+                      <dd className="text-gray-900 font-medium mt-0.5">
+                        {new Date(selectedStudent.createdAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
               </div>
 
               {/* University ID Card Preview Panel (Front & Back Side-by-Side) */}
@@ -970,7 +1537,7 @@ export default function StudentVerificationManager({
                   {/* Verified Button */}
                   <button
                     type="button"
-                    disabled={updatingStatus !== null}
+                    disabled={updatingStatus !== null || isSavingDetails}
                     onClick={() => handleUpdateStatus("verified")}
                     className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold border transition disabled:opacity-60 ${
                       selectedStudent.verificationStatus === "verified"
@@ -994,7 +1561,7 @@ export default function StudentVerificationManager({
                   {/* Unverified Button */}
                   <button
                     type="button"
-                    disabled={updatingStatus !== null}
+                    disabled={updatingStatus !== null || isSavingDetails}
                     onClick={() => handleUpdateStatus("unverified")}
                     className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold border transition disabled:opacity-60 ${
                       selectedStudent.verificationStatus === "unverified"
@@ -1018,7 +1585,7 @@ export default function StudentVerificationManager({
                   {/* Block Button */}
                   <button
                     type="button"
-                    disabled={updatingStatus !== null}
+                    disabled={updatingStatus !== null || isSavingDetails}
                     onClick={() => handleUpdateStatus("blocked")}
                     className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold border transition disabled:opacity-60 ${
                       selectedStudent.verificationStatus === "blocked"

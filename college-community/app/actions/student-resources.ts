@@ -1,6 +1,7 @@
 "use server";
 
 import { dbConnect } from "@/lib/db/connect";
+import { verifyStudentAccess } from "@/lib/student-access";
 import Resource, { ResourceType, ExamTerm } from "@/models/Resource";
 import { buildStudentScopeFilter } from "@/lib/audience";
 
@@ -86,6 +87,10 @@ export async function getStudentResources(
   options?: StudentResourceFilterOptions
 ): Promise<StudentResourceItem[]> {
   try {
+    const access = await verifyStudentAccess();
+    if (!access.ok && access.reason === "blocked") {
+      return [];
+    }
     await dbConnect();
 
     const query: any = buildCompositeResourceFilter(options);
@@ -128,6 +133,10 @@ export async function getStudentSubjectFolders(
   resourceType: "Notes" | "PYQ"
 ): Promise<SubjectFolderItem[]> {
   try {
+    const access = await verifyStudentAccess();
+    if (!access.ok && access.reason === "blocked") {
+      return [];
+    }
     await dbConnect();
     const query: any = buildCompositeResourceFilter(options);
     query.resourceType = resourceType;
@@ -175,6 +184,10 @@ export async function getStudentResourceCounts(
   };
 
   try {
+    const access = await verifyStudentAccess();
+    if (!access.ok && access.reason === "blocked") {
+      return counts;
+    }
     await dbConnect();
 
     let options: StudentResourceFilterOptions;

@@ -1,8 +1,9 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { dbConnect } from "@/lib/db/connect";
+import { verifyStudentAccess } from "@/lib/student-access";
 import Item from "@/models/Item";
 import Student from "@/models/Student";
 import { CreateItemInput, ItemCategory, ItemData, ItemStatus } from "@/types/item";
@@ -13,13 +14,18 @@ const DEFAULT_ITEM_IMAGE =
 
 /**
  * Fetch all active ('Lost' or 'Found') items for the student gallery,
- * sorted by newest first.
+ * sorted by newest first. Restricted to verified, non-blocked students.
  */
 export async function getActiveItems(params?: {
   status?: "All" | "Lost" | "Found";
   category?: string;
   search?: string;
 }): Promise<ItemData[]> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return [];
+  }
+
   await dbConnect();
 
   const query: any = {};
@@ -69,12 +75,12 @@ export async function getActiveItems(params?: {
  */
 export async function createLostFoundItem(
   data: CreateItemInput
-): Promise<{ success: boolean; message: string; item?: ItemData }> {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return { success: false, message: "Unauthorized: Please sign in to report an item." };
+): Promise<{ success: boolean; message: string; error?: string; item?: ItemData }> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return { success: false, message: access.error, error: access.error };
   }
+  const userId = access.userId;
 
   await dbConnect();
 
@@ -162,12 +168,12 @@ export async function createLostFoundItem(
  */
 export async function markItemAsResolvedByStudent(
   id: string
-): Promise<{ success: boolean; message: string }> {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return { success: false, message: "Unauthorized: Please sign in." };
+): Promise<{ success: boolean; message: string; error?: string }> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return { success: false, message: access.error, error: access.error };
   }
+  const userId = access.userId;
 
   await dbConnect();
 

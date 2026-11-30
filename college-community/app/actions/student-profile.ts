@@ -186,6 +186,7 @@ async function uploadStudentMediaAndPersist(options: {
   folder: string;
   filenamePrefix: string;
   forceImage?: boolean;
+  allowWhenVerified?: boolean;
   isAllowedFile: (file: File) => boolean;
   invalidTypeError: string;
 }): Promise<MediaUploadResult> {
@@ -223,10 +224,19 @@ async function uploadStudentMediaAndPersist(options: {
     if (!existingStudent) {
       return { success: false, error: "Student record not found." };
     }
-    if (resolveVerificationStatus(existingStudent) === "blocked") {
+
+    const currentStatus = resolveVerificationStatus(existingStudent);
+    if (currentStatus === "blocked") {
       return {
         success: false,
-        error: "Your account has been blocked by the administrator. Profile changes are disabled.",
+        error: "Your account is blocked by the administrator.",
+      };
+    }
+
+    if (options.allowWhenVerified === false && currentStatus === "verified") {
+      return {
+        success: false,
+        error: "ID card cannot be modified after verification.",
       };
     }
 
@@ -302,6 +312,7 @@ export async function updateProfileImage(formData: FormData): Promise<MediaUploa
     folder: "college-community/avatars",
     filenamePrefix: "avatar",
     forceImage: true,
+    allowWhenVerified: true,
     isAllowedFile: (file) => file.type.startsWith("image/"),
     invalidTypeError: "Please select a valid image file (PNG, JPG, WebP, or GIF).",
   });
@@ -331,6 +342,7 @@ export async function uploadIdCard(formData: FormData): Promise<MediaUploadResul
     folder: "college-community/id-cards",
     filenamePrefix: side === "back" ? "id_card_back" : "id_card_front",
     forceImage: false,
+    allowWhenVerified: false,
     isAllowedFile: (file) =>
       file.type.startsWith("image/") ||
       file.type === "application/pdf" ||
@@ -357,22 +369,37 @@ export interface UpdateProfileInput {
 
 export async function updateStudentProfile(
   input: FormData | UpdateProfileInput
-): Promise<{ success: boolean; message: string; idCardUrl?: string; avatar?: string }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  error?: string;
+  idCardUrl?: string;
+  avatar?: string;
+}> {
   const { userId } = await auth();
   if (!userId) {
-    return { success: false, message: "Unauthorized. Please sign in." };
+    return { success: false, message: "Unauthorized. Please sign in.", error: "Unauthorized. Please sign in." };
   }
 
   await dbConnect();
 
   const student = await Student.findOne({ clerkId: userId });
   if (!student) {
-    return { success: false, message: "Student record not found." };
+    return { success: false, message: "Student record not found.", error: "Student record not found." };
   }
-  if (resolveVerificationStatus(student) === "blocked") {
+  const currentStatus = resolveVerificationStatus(student);
+  if (currentStatus === "blocked") {
     return {
       success: false,
-      message: "Your account has been blocked by the administrator. Profile changes are disabled.",
+      message: "Your account is blocked by the administrator.",
+      error: "Your account is blocked by the administrator.",
+    };
+  }
+  if (currentStatus === "verified") {
+    return {
+      success: false,
+      message: "Verified profile details are locked. Please contact an administrator to make changes.",
+      error: "Verified profile details are locked. Please contact an administrator to make changes.",
     };
   }
 

@@ -3,6 +3,7 @@
 import mongoose from "mongoose";
 import { auth } from "@clerk/nextjs/server";
 import { dbConnect } from "@/lib/db/connect";
+import { verifyStudentAccess } from "@/lib/student-access";
 import WeeklyTimetable from "@/models/WeeklyTimetable";
 import TimetableOverride from "@/models/TimetableOverride";
 import Student from "@/models/Student";
@@ -265,9 +266,24 @@ export async function getStudentTodayTimetable(params: {
   dayOverride?: DayOfWeek;
   targetDateISO?: string;
 }): Promise<StudentTodayTimetableResponse> {
-  await dbConnect();
-
   const { dayName, isSunday, isSaturday, formattedDate, todayDateISO } = getCurrentDayInfo();
+
+  const access = await verifyStudentAccess();
+  if (!access.ok && access.reason === "blocked") {
+    return {
+      currentDay: dayName,
+      isSunday,
+      isSaturday,
+      formattedDate,
+      selectedDay: isSunday ? "Sunday" : (dayName as DayOfWeek),
+      viewMode: isSunday ? "sunday" : "schedule",
+      timetable: null,
+      availableDays: DAYS_OF_WEEK,
+      hasOverride: false,
+    };
+  }
+
+  await dbConnect();
 
   // Resolve what day we're rendering
   let targetDay: DayOfWeek | null = null;

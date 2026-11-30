@@ -1,70 +1,76 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { currentUser } from "@clerk/nextjs/server";
 import { dbConnect } from "@/lib/db/connect";
+import { verifyStudentAccess } from "@/lib/student-access";
 import Channel from "@/models/Channel";
 import Message from "@/models/Message";
 import Club from "@/models/Club";
-import Student from "@/models/Student";
 import { ChannelData, ChannelType, MessageData } from "@/types/chat";
 import { buildStudentScopeFilter } from "@/lib/audience";
 
 /**
- * Fetch all channels accessible to the currently authenticated student:
- * - All 'Global' channels
- * - 'Club' channels where associatedId matches an _id of a club the student has joined
- * - 'Cohort' channels matching the student's department, branch, or semester
+ * Fetch all channels accessible to the currently authenticated & verified student.
  */
 export async function getAccessibleChannels(): Promise<ChannelData[]> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return [];
+  }
+
   await dbConnect();
-  const { userId } = await auth();
+  const userId = access.userId;
 
   // Base accessible condition: All Global channels
   const accessibleQuery: any[] = [{ type: "Global" }];
 
-  if (userId) {
-    // 1. Resolve clubs the student has joined
-    const joinedClubs = await Club.find({ members: userId }).select("_id").lean();
-    const joinedClubIds = joinedClubs.map((c: any) => c._id.toString());
+  // 1. Resolve clubs the student has joined
+  const joinedClubs = await Club.find({ members: userId }).select("_id").lean();
+  const joinedClubIds = joinedClubs.map((c: any) => c._id.toString());
 
-    if (joinedClubIds.length > 0) {
-      accessibleQuery.push({
-        type: "Club",
-        associatedId: { $in: joinedClubIds },
-      });
-    }
+  if (joinedClubIds.length > 0) {
+    accessibleQuery.push({
+      type: "Club",
+      associatedId: { $in: joinedClubIds },
+    });
+  }
 
-    // 2. Resolve student's academic mapping & cohort
-    const student = await Student.findOne({ clerkId: userId }).lean();
-    if (student) {
-      // 2a. Granular Target Audience Scope matching for "Targeted Academic Group" channels
-      const scopeConditions = buildStudentScopeFilter({
-        departmentId: student.departmentId?.toString(),
-        courseId: student.courseId?.toString(),
-        semesterId: student.semesterId?.toString(),
-        sectionId: student.sectionId?.toString(),
-      });
+  // 2. Resolve student's academic mapping & cohort
+  const student = access.student as {
+    departmentId?: { toString(): string };
+    courseId?: { toString(): string };
+    semesterId?: { toString(): string };
+    sectionId?: { toString(): string };
+    branch?: string;
+    yearOrSemester?: string;
+  };
 
-      if (scopeConditions.length > 0) {
-        accessibleQuery.push({
-          type: { $in: ["Targeted Academic Group", "Cohort"] },
-          $or: scopeConditions,
-        });
-      }
+  // 2a. Granular Target Audience Scope matching for "Targeted Academic Group" channels
+  const scopeConditions = buildStudentScopeFilter({
+    departmentId: student.departmentId?.toString(),
+    courseId: student.courseId?.toString(),
+    semesterId: student.semesterId?.toString(),
+    sectionId: student.sectionId?.toString(),
+  });
 
-      // 2b. Legacy fallback for old Cohort channels using associatedId
-      const cohortFilters: string[] = [];
-      if (student.branch) cohortFilters.push(student.branch.trim());
-      if (student.yearOrSemester) cohortFilters.push(student.yearOrSemester.trim());
-      if (student.departmentId) cohortFilters.push(student.departmentId.toString());
+  if (scopeConditions.length > 0) {
+    accessibleQuery.push({
+      type: { $in: ["Targeted Academic Group", "Cohort"] },
+      $or: scopeConditions,
+    });
+  }
 
-      if (cohortFilters.length > 0) {
-        accessibleQuery.push({
-          type: "Cohort",
-          associatedId: { $in: cohortFilters },
-        });
-      }
-    }
+  // 2b. Legacy fallback for old Cohort channels using associatedId
+  const cohortFilters: string[] = [];
+  if (student.branch) cohortFilters.push(student.branch.trim());
+  if (student.yearOrSemester) cohortFilters.push(student.yearOrSemester.trim());
+  if (student.departmentId) cohortFilters.push(student.departmentId.toString());
+
+  if (cohortFilters.length > 0) {
+    accessibleQuery.push({
+      type: "Cohort",
+      associatedId: { $in: cohortFilters },
+    });
   }
 
   const channels = await Channel.find({ $or: accessibleQuery })
@@ -103,6 +109,11 @@ export async function getAccessibleChannels(): Promise<ChannelData[]> {
 export async function getMessages(channelId: string): Promise<MessageData[]> {
   if (!channelId) return [];
 
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return [];
+  }
+
   await dbConnect();
 
   const messages = await Message.find({ channelId })
@@ -121,17 +132,17 @@ export async function getMessages(channelId: string): Promise<MessageData[]> {
 }
 
 /**
- * Send a message to a specific channel. Restricted to authenticated students.
+ * Send a message to a specific channel. Restricted to authenticated, verified students.
  */
 export async function sendMessage(
   channelId: string,
   content: string
 ): Promise<{ success: boolean; message?: MessageData; error?: string }> {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return { success: false, error: "Unauthorized: Please sign in to chat." };
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return { success: false, error: access.error };
   }
+  const userId = access.userId;
 
   const cleanContent = content?.trim();
   if (!cleanContent) {
@@ -141,18 +152,14 @@ export async function sendMessage(
   await dbConnect();
 
   // Resolve sender name
-  let senderName = "Student";
+  let senderName = (access.student.name as string) || "Student";
   try {
-    const [user, studentDoc] = await Promise.all([
-      currentUser(),
-      Student.findOne({ clerkId: userId }).lean(),
-    ]);
-
-    if (studentDoc && studentDoc.name) {
-      senderName = studentDoc.name;
-    } else if (user) {
-      const full = `${user.firstName || ""} ${user.lastName || ""}`.trim();
-      if (full) senderName = full;
+    if (!access.student.name) {
+      const user = await currentUser();
+      if (user) {
+        const full = `${user.firstName || ""} ${user.lastName || ""}`.trim();
+        if (full) senderName = full;
+      }
     }
   } catch (err) {
     console.warn("Could not fetch user name for message, using fallback:", err);

@@ -1,6 +1,7 @@
 "use server";
 
 import { dbConnect } from "@/lib/db/connect";
+import { verifyStudentAccess } from "@/lib/student-access";
 import Announcement, { AnnouncementType } from "@/models/Announcement";
 import Banner from "@/models/Banner";
 import { buildStudentScopeFilter } from "@/lib/audience";
@@ -34,6 +35,10 @@ export interface StudentAnnouncement {
  */
 export async function getActiveBanners(): Promise<StudentBanner[]> {
   try {
+    const access = await verifyStudentAccess();
+    if (!access.ok && access.reason === "blocked") {
+      return [];
+    }
     await dbConnect();
     const banners = await Banner.find({ isActive: true })
       .sort({ createdAt: -1 })
@@ -59,6 +64,10 @@ export async function getStudentAnnouncements(
   filterOrCohort?: string | StudentAnnouncementFilter
 ): Promise<StudentAnnouncement[]> {
   try {
+    const access = await verifyStudentAccess();
+    if (!access.ok && access.reason === "blocked") {
+      return [];
+    }
     await dbConnect();
 
     let query: any = {};

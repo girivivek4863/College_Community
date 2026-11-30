@@ -87,6 +87,10 @@ export async function getStudentDashboardData(): Promise<AggregatedDashboardData
     return null;
   }
 
+  if (resolveVerificationStatus(studentDoc) === "blocked") {
+    return null;
+  }
+
   // 2. Resolve Department
   let departmentDoc: any = null;
   if (studentDoc.departmentId) {

@@ -1,17 +1,23 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { dbConnect } from "@/lib/db/connect";
+import { verifyStudentAccess } from "@/lib/student-access";
 import Club from "@/models/Club";
 import { ClubCategory, ClubData } from "@/types/club";
 
 /**
  * Fetch all clubs for the student discovery page with membership state.
+ * Restricted to verified, non-blocked students.
  */
 export async function getAllClubs(category?: string): Promise<ClubData[]> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return [];
+  }
+
   await dbConnect();
-  const { userId } = await auth();
+  const userId = access.userId;
 
   const query: any = {};
   if (category && category !== "All") {
@@ -42,23 +48,22 @@ export async function getAllClubs(category?: string): Promise<ClubData[]> {
  */
 export async function joinClub(
   clubId: string
-): Promise<{ success: boolean; message: string; memberCount?: number }> {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return { success: false, message: "Unauthorized: Please sign in to join clubs." };
+): Promise<{ success: boolean; message: string; error?: string; memberCount?: number }> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return { success: false, message: access.error, error: access.error };
   }
 
   await dbConnect();
 
   const updatedClub = await Club.findByIdAndUpdate(
     clubId,
-    { $addToSet: { members: userId } },
+    { $addToSet: { members: access.userId } },
     { new: true }
   ).lean();
 
   if (!updatedClub) {
-    return { success: false, message: "Club not found." };
+    return { success: false, message: "Club not found.", error: "Club not found." };
   }
 
   revalidatePath("/dashboard/clubs");
@@ -77,23 +82,22 @@ export async function joinClub(
  */
 export async function leaveClub(
   clubId: string
-): Promise<{ success: boolean; message: string; memberCount?: number }> {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return { success: false, message: "Unauthorized: Please sign in." };
+): Promise<{ success: boolean; message: string; error?: string; memberCount?: number }> {
+  const access = await verifyStudentAccess({ requireVerified: true });
+  if (!access.ok) {
+    return { success: false, message: access.error, error: access.error };
   }
 
   await dbConnect();
 
   const updatedClub = await Club.findByIdAndUpdate(
     clubId,
-    { $pull: { members: userId } },
+    { $pull: { members: access.userId } },
     { new: true }
   ).lean();
 
   if (!updatedClub) {
-    return { success: false, message: "Club not found." };
+    return { success: false, message: "Club not found.", error: "Club not found." };
   }
 
   revalidatePath("/dashboard/clubs");

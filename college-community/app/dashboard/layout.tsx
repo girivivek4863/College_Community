@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { dbConnect } from "@/lib/db/connect";
 import Student from "@/models/Student";
 import DashboardHeader from "@/components/dashboard/DashboardHeader";
+import BlockedAccountScreen from "@/components/student/BlockedAccountScreen";
+import { resolveVerificationStatus } from "@/lib/student-verification";
 import DashboardLoading from "./loading";
 
 export const instant = false;
@@ -30,6 +32,17 @@ export default async function DashboardLayout({
   }
 
   const displayName = studentDoc.name || user?.firstName || "Student";
+  const verificationStatus = resolveVerificationStatus(studentDoc);
+
+  if (verificationStatus === "blocked") {
+    return (
+      <BlockedAccountScreen
+        studentName={displayName}
+        email={studentDoc.email}
+      />
+    );
+  }
+
   // Prioritize custom MongoDB avatar over Clerk's default imageUrl
   const displayAvatar = studentDoc.avatar || user?.imageUrl || "";
   const displayRoll = (studentDoc as { universityRollNo?: string }).universityRollNo || studentDoc.rollNumber || "";
