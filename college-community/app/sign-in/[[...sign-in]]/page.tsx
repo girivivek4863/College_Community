@@ -63,6 +63,10 @@ export default function SignInPage() {
                     card: "bg-white/95 backdrop-blur-sm shadow-xl border border-gray-100 rounded-2xl w-full",
                     headerTitle: "text-gray-900 font-bold text-xl",
                     headerSubtitle: "text-gray-500 text-sm",
+
+                      //footerAction: "hidden",
+                      footerAction: { display: "none" },
+
                     formButtonPrimary:
                       "bg-[#c01026] hover:bg-[#a00d20] text-white font-medium text-sm transition-colors duration-150 shadow-sm",
                     socialButtonsBlockButton:
