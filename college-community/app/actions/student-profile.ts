@@ -36,6 +36,7 @@ export interface StudentProfileData {
   isVerified: boolean;
   verificationStatus: StudentVerificationStatus;
   idCardUrl?: string;
+  idCardBackUrl?: string;
   dob?: string;
   gender?: string;
   bloodGroup?: string;
@@ -144,6 +145,7 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
     isVerified: verificationStatus === "verified",
     verificationStatus,
     idCardUrl: studentDoc.idCardUrl || "",
+    idCardBackUrl: studentDoc.idCardBackUrl || "",
     dob: studentDoc.dob || "",
     gender: studentDoc.gender || "",
     bloodGroup: studentDoc.bloodGroup || "",
@@ -155,8 +157,11 @@ export async function getStudentProfile(): Promise<StudentProfileData | null> {
   };
 }
 
+export type IdCardSide = "front" | "back";
+
 export interface MediaUploadResult {
   success: boolean;
+  side?: IdCardSide;
   url?: string;
   error?: string;
 }
@@ -176,7 +181,8 @@ function extractFormFile(formData: FormData, keys: string[]): File | null {
 async function uploadStudentMediaAndPersist(options: {
   formData: FormData;
   fileKeys: string[];
-  field: "avatar" | "idCardUrl";
+  field: "avatar" | "idCardUrl" | "idCardBackUrl";
+  side?: IdCardSide;
   folder: string;
   filenamePrefix: string;
   forceImage?: boolean;
@@ -266,11 +272,16 @@ async function uploadStudentMediaAndPersist(options: {
     }
 
     revalidatePath("/dashboard/profile");
+    revalidatePath("/admin/dashboard");
     revalidatePath("/dashboard");
     revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/settings");
 
-    return { success: true, url: secureUrl };
+    return {
+      success: true,
+      ...(options.side ? { side: options.side } : {}),
+      url: secureUrl,
+    };
   } catch (error) {
     console.error(`[Student Profile] ${options.field} upload error:`, error);
     const message =
@@ -297,16 +308,28 @@ export async function updateProfileImage(formData: FormData): Promise<MediaUploa
 }
 
 /**
- * Dedicated Server Action to upload a student's University ID Card (image or PDF)
- * to Cloudinary and persist the secure_url in MongoDB.
+ * Dedicated Server Action to upload a student's University ID Card (front or back,
+ * image or PDF) to Cloudinary and persist the secure_url in MongoDB.
  */
 export async function uploadIdCard(formData: FormData): Promise<MediaUploadResult> {
+  const rawSide =
+    typeof formData?.get("side") === "string"
+      ? (formData.get("side") as string).trim().toLowerCase()
+      : "";
+
+  if (rawSide && rawSide !== "front" && rawSide !== "back") {
+    return { success: false, error: "Invalid ID card side specified. Expected 'front' or 'back'." };
+  }
+
+  const side: IdCardSide = rawSide === "back" ? "back" : "front";
+
   return uploadStudentMediaAndPersist({
     formData,
     fileKeys: ["file", "idCardFile"],
-    field: "idCardUrl",
+    field: side === "back" ? "idCardBackUrl" : "idCardUrl",
+    side,
     folder: "college-community/id-cards",
-    filenamePrefix: "id_card",
+    filenamePrefix: side === "back" ? "id_card_back" : "id_card_front",
     forceImage: false,
     isAllowedFile: (file) =>
       file.type.startsWith("image/") ||

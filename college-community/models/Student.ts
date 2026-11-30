@@ -29,6 +29,7 @@ export interface IStudent extends Document {
   isVerified: boolean;
   verificationStatus: StudentVerificationStatus;
   idCardUrl?: string;
+  idCardBackUrl?: string;
   dob?: string;
   gender?: string;
   bloodGroup?: string;
@@ -140,6 +141,11 @@ const studentSchema = new Schema<IStudent>(
       type: String,
       trim: true,
     },
+    idCardBackUrl: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     dob: {
       type: String,
       trim: true,
@@ -185,6 +191,7 @@ if (mongoose.models.Student) {
   if (
     !existingPaths?.avatar ||
     !existingPaths?.idCardUrl ||
+    !existingPaths?.idCardBackUrl ||
     !existingPaths?.verificationStatus
   ) {
     delete (mongoose.models as Record<string, unknown>).Student;

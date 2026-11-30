@@ -61,6 +61,94 @@ function StatusBadge({ status }: { status: StudentVerificationStatus }) {
   );
 }
 
+function IdCardPreviewSlot({
+  title,
+  subtitle,
+  url,
+  studentName,
+  emptyText,
+}: {
+  title: string;
+  subtitle: string;
+  url: string;
+  studentName: string;
+  emptyText: string;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 flex flex-col justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold text-gray-900">{title}</p>
+          <p className="text-[11px] text-gray-500">{subtitle}</p>
+        </div>
+        {url ? (
+          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">
+            Uploaded
+          </span>
+        ) : (
+          <span className="text-[10px] font-semibold text-gray-500 bg-gray-200/80 px-2 py-0.5 rounded-full shrink-0">
+            Missing
+          </span>
+        )}
+      </div>
+
+      {url ? (
+        isPdfDocument(url) ? (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-4 flex flex-col items-center justify-center text-center gap-3 min-h-[180px]">
+            <div className="h-11 w-11 rounded-xl bg-red-100 text-red-700 font-bold text-xs flex items-center justify-center">
+              PDF
+            </div>
+            <div>
+              <p className="text-xs font-bold text-gray-900">PDF Document Uploaded</p>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Open in a new tab to inspect clearly.
+              </p>
+            </div>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
+            >
+              <span>Open PDF in New Tab</span>
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+              </svg>
+            </a>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-center bg-white rounded-lg border border-gray-200 p-2 h-52 overflow-hidden">
+              <img
+                src={url}
+                alt={`${studentName} — ${title}`}
+                className="max-h-full w-auto object-contain rounded"
+              />
+            </div>
+            <div className="flex justify-end">
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 border border-indigo-200 hover:bg-indigo-50 transition"
+              >
+                <span>Open Full Size</span>
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                </svg>
+              </a>
+            </div>
+          </>
+        )
+      ) : (
+        <div className="rounded-lg border border-dashed border-gray-300 bg-white/70 p-6 flex items-center justify-center text-center min-h-[180px]">
+          <p className="text-xs font-medium text-gray-500">{emptyText}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function StudentVerificationManager({
   initialStats,
   initialStudents,
@@ -640,12 +728,16 @@ export default function StudentVerificationManager({
 
                       {/* ID Card Indicator */}
                       <td className="px-6 py-3.5 whitespace-nowrap">
-                        {student.idCardUrl ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
-                            ID Uploaded
+                        {student.idCardUrl && student.idCardBackUrl ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
+                            2/2 Uploaded
+                          </span>
+                        ) : student.idCardUrl || student.idCardBackUrl ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 border border-amber-200">
+                            1/2 Partial
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+                          <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-500">
                             No ID
                           </span>
                         )}
@@ -836,73 +928,37 @@ export default function StudentVerificationManager({
                 </dl>
               </div>
 
-              {/* University ID Card Preview Panel */}
+              {/* University ID Card Preview Panel (Front & Back Side-by-Side) */}
               <div className="space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                  University ID Card
-                </h4>
-                {selectedStudent.idCardUrl ? (
-                  isPdfDocument(selectedStudent.idCardUrl) ? (
-                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-11 w-11 rounded-xl bg-red-100 text-red-700 font-bold text-xs flex items-center justify-center shrink-0">
-                          PDF
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold text-gray-900">
-                            University ID Card Document (PDF)
-                          </p>
-                          <p className="text-[11px] text-gray-500">
-                            Uploaded to Cloudinary for administrator inspection.
-                          </p>
-                        </div>
-                      </div>
-                      <a
-                        href={selectedStudent.idCardUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition shrink-0"
-                      >
-                        <span>Open PDF in New Tab</span>
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                        </svg>
-                      </a>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
-                      <div className="flex items-center justify-center bg-white rounded-lg border border-gray-200 p-2 max-h-72 overflow-hidden">
-                        <img
-                          src={selectedStudent.idCardUrl}
-                          alt={`${selectedStudent.name} University ID Card`}
-                          className="max-h-64 w-auto object-contain rounded"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-gray-500">
-                          Uploaded University ID Card Image
-                        </span>
-                        <a
-                          href={selectedStudent.idCardUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 border border-indigo-200 hover:bg-indigo-50 transition"
-                        >
-                          <span>Open Full Size</span>
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                          </svg>
-                        </a>
-                      </div>
-                    </div>
-                  )
-                ) : (
-                  <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-center">
-                    <p className="text-xs font-medium text-gray-500">
-                      Student has not uploaded an ID card yet.
-                    </p>
-                  </div>
-                )}
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    University ID Card (Front &amp; Back)
+                  </h4>
+                  <span className="text-[11px] font-semibold text-gray-500">
+                    {selectedStudent.idCardUrl && selectedStudent.idCardBackUrl
+                      ? "2/2 Sides Uploaded"
+                      : selectedStudent.idCardUrl || selectedStudent.idCardBackUrl
+                      ? "1/2 Side Uploaded"
+                      : "0/2 Sides Uploaded"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <IdCardPreviewSlot
+                    title="Front Side"
+                    subtitle="Photo & Student Info"
+                    url={selectedStudent.idCardUrl}
+                    studentName={selectedStudent.name}
+                    emptyText="Front side not uploaded"
+                  />
+                  <IdCardPreviewSlot
+                    title="Back Side (Barcode)"
+                    subtitle="Barcode & Verification Details"
+                    url={selectedStudent.idCardBackUrl}
+                    studentName={selectedStudent.name}
+                    emptyText="Back side not uploaded"
+                  />
+                </div>
               </div>
 
               {/* 3 Verification Action Buttons */}

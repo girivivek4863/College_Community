@@ -68,6 +68,7 @@ export interface AdminStudentItem {
   gender: string;
   bloodGroup: string;
   idCardUrl: string;
+  idCardBackUrl: string;
   verificationStatus: StudentVerificationStatus;
   isVerified: boolean;
   department: { id: string; name: string } | null;
@@ -150,6 +151,7 @@ function mapStudentDoc(doc: Record<string, unknown>): AdminStudentItem {
     gender: (doc.gender as string) || "",
     bloodGroup: (doc.bloodGroup as string) || "",
     idCardUrl: (doc.idCardUrl as string) || "",
+    idCardBackUrl: (doc.idCardBackUrl as string) || "",
     verificationStatus: status,
     isVerified: status === "verified",
     department: deptMapped ? { id: deptMapped.id, name: deptMapped.name } : null,

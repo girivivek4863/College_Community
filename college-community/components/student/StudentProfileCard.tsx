@@ -23,12 +23,18 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
   const [isEditing, setIsEditing] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  // Avatar and ID Card states (sourced strictly from persisted DB profile)
+  // Avatar and Dual-Side ID Card states (sourced strictly from persisted DB profile)
   const [avatarPreview, setAvatarPreview] = useState<string>(initialProfile.avatar || "");
-  const [idCardPreview, setIdCardPreview] = useState<string>(initialProfile.idCardUrl || "");
+  const [idCardFrontPreview, setIdCardFrontPreview] = useState<string>(
+    initialProfile.idCardUrl || ""
+  );
+  const [idCardBackPreview, setIdCardBackPreview] = useState<string>(
+    initialProfile.idCardBackUrl || ""
+  );
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [isUploadingIdCard, setIsUploadingIdCard] = useState(false);
-  const [isViewingIdCard, setIsViewingIdCard] = useState(false);
+  const [isUploadingFrontIdCard, setIsUploadingFrontIdCard] = useState(false);
+  const [isUploadingBackIdCard, setIsUploadingBackIdCard] = useState(false);
+  const [viewingIdCardSide, setViewingIdCardSide] = useState<"front" | "back" | null>(null);
 
   // Derive read-only verification status directly from server props (updated on refresh)
   const verificationStatus = resolveVerificationStatus(initialProfile);
@@ -70,7 +76,8 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
 
   // Hidden file input refs
   const avatarInputRef = useRef<HTMLInputElement>(null);
-  const idCardInputRef = useRef<HTMLInputElement>(null);
+  const idCardFrontInputRef = useRef<HTMLInputElement>(null);
+  const idCardBackInputRef = useRef<HTMLInputElement>(null);
 
   const initials = profile.name
     .split(" ")
@@ -138,11 +145,16 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     }
   };
 
-  // Handle University ID Card selection -> immediate auto-upload to Cloudinary & MongoDB
-  const handleIdCardChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle University ID Card (Front or Back) selection -> immediate auto-upload to Cloudinary & MongoDB
+  const handleIdCardChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    side: "front" | "back"
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+
+    const sideLabel = side === "back" ? "Back Side" : "Front Side";
 
     if (isBlocked) {
       setFeedback({
@@ -157,7 +169,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     if (!file.type.startsWith("image/") && !isPdf) {
       setFeedback({
         type: "error",
-        message: "Please select a valid image (PNG, JPG, WebP) or PDF document for your ID card.",
+        message: `Please select a valid image (PNG, JPG, WebP) or PDF document for your ID card (${sideLabel}).`,
       });
       return;
     }
@@ -165,42 +177,56 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setFeedback({
         type: "error",
-        message: `University ID card size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 4 MB limit.`,
+        message: `University ID card (${sideLabel}) size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 4 MB limit.`,
       });
       return;
     }
 
     setFeedback(null);
-    setIsUploadingIdCard(true);
+    if (side === "back") {
+      setIsUploadingBackIdCard(true);
+    } else {
+      setIsUploadingFrontIdCard(true);
+    }
 
     try {
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("side", side);
       const res = await uploadIdCard(formData);
 
       if (res.success && res.url) {
         const savedUrl = res.url;
-        setIdCardPreview(savedUrl);
-        setProfile((prev) => ({ ...prev, idCardUrl: savedUrl }));
+        if (side === "back") {
+          setIdCardBackPreview(savedUrl);
+          setProfile((prev) => ({ ...prev, idCardBackUrl: savedUrl }));
+        } else {
+          setIdCardFrontPreview(savedUrl);
+          setProfile((prev) => ({ ...prev, idCardUrl: savedUrl }));
+        }
         setFeedback({
           type: "success",
-          message: "University ID card uploaded and saved for administrator verification.",
+          message: `University ID card (${sideLabel}) uploaded and saved for administrator verification.`,
         });
         router.refresh();
       } else {
         setFeedback({
           type: "error",
-          message: res.error || "Failed to upload University ID card. Please try again.",
+          message: res.error || `Failed to upload University ID card (${sideLabel}). Please try again.`,
         });
       }
     } catch (err) {
-      console.error("[StudentProfileCard] ID card upload failed:", err);
+      console.error(`[StudentProfileCard] ID card (${side}) upload failed:`, err);
       setFeedback({
         type: "error",
-        message: err instanceof Error ? err.message : "Failed to upload University ID card.",
+        message: err instanceof Error ? err.message : `Failed to upload University ID card (${sideLabel}).`,
       });
     } finally {
-      setIsUploadingIdCard(false);
+      if (side === "back") {
+        setIsUploadingBackIdCard(false);
+      } else {
+        setIsUploadingFrontIdCard(false);
+      }
     }
   };
 
@@ -284,7 +310,8 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
   const cancelEdit = () => {
     setIsEditing(false);
     setAvatarPreview(profile.avatar || "");
-    setIdCardPreview(profile.idCardUrl || "");
+    setIdCardFrontPreview(profile.idCardUrl || "");
+    setIdCardBackPreview(profile.idCardBackUrl || "");
     setMobileNumber(profile.mobileNumber || "");
     setPersonalEmail(profile.personalEmail || "");
     setOfficialEmail(profile.officialEmail || profile.email || "");
@@ -299,8 +326,15 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
     setFeedback(null);
   };
 
+  const activeIdCardUrl =
+    viewingIdCardSide === "front"
+      ? idCardFrontPreview
+      : viewingIdCardSide === "back"
+      ? idCardBackPreview
+      : "";
   const isIdCardPdf =
-    idCardPreview.toLowerCase().includes(".pdf") || idCardPreview.includes("/raw/upload/");
+    activeIdCardUrl.toLowerCase().includes(".pdf") ||
+    activeIdCardUrl.includes("/raw/upload/");
 
   return (
     <div className="space-y-6">
@@ -354,7 +388,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         </div>
       )}
 
-      {/* ── Hidden File Inputs for Avatar & ID Card ── */}
+      {/* ── Hidden File Inputs for Avatar & Dual-Side ID Card ── */}
       <input
         ref={avatarInputRef}
         type="file"
@@ -364,12 +398,20 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
         onChange={handleAvatarChange}
       />
       <input
-        ref={idCardInputRef}
+        ref={idCardFrontInputRef}
         type="file"
         accept="image/*,.pdf"
         className="hidden"
-        disabled={isUploadingIdCard || isBlocked}
-        onChange={handleIdCardChange}
+        disabled={isUploadingFrontIdCard || isBlocked}
+        onChange={(e) => handleIdCardChange(e, "front")}
+      />
+      <input
+        ref={idCardBackInputRef}
+        type="file"
+        accept="image/*,.pdf"
+        className="hidden"
+        disabled={isUploadingBackIdCard || isBlocked}
+        onChange={(e) => handleIdCardChange(e, "back")}
       />
 
       {/* ── 1. Top Header Section (Profile Header) ── */}
@@ -546,78 +588,133 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               </div>
             )}
 
-            {/* University ID Card Upload / Management Box */}
-            <div className="w-full sm:w-auto p-3.5 rounded-xl border border-gray-200 bg-gray-50/70 text-left space-y-2 min-w-[260px]">
-              <div className="flex items-center justify-between">
+            {/* Dual-Side University ID Card Upload / Management Box */}
+            <div className="w-full lg:w-[420px] p-4 rounded-xl border border-gray-200 bg-gray-50/70 text-left space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
                   <svg className="w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
                   </svg>
                   University ID Card
                 </span>
-                {idCardPreview ? (
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                    UPLOADED
+                {idCardFrontPreview && idCardBackPreview ? (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                    2/2 UPLOADED
+                  </span>
+                ) : idCardFrontPreview || idCardBackPreview ? (
+                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                    1/2 UPLOADED ({idCardFrontPreview ? "Back Pending" : "Front Pending"})
                   </span>
                 ) : (
-                  <span className="text-[10px] font-semibold text-gray-500 bg-gray-200/80 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] font-semibold text-gray-500 bg-gray-200/80 px-2 py-0.5 rounded">
                     NOT UPLOADED
                   </span>
                 )}
               </div>
 
-              <p className="text-[11px] text-gray-500 leading-normal">
-                Upload your ID card (image or PDF, max 4 MB) for administrator verification.
+              <p className="text-[11px] text-gray-600 leading-relaxed">
+                Please upload both sides (Front &amp; Back) of your University ID Card. The back side barcode is required for admin verification.
               </p>
 
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isUploadingIdCard || isBlocked}
-                  onClick={() => idCardInputRef.current?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 font-semibold text-xs border border-gray-300 shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isUploadingIdCard ? (
-                    <>
-                      <div className="h-3.5 w-3.5 border-2 border-gray-600 border-t-transparent rounded-full animate-spin" />
-                      <span>Uploading...</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                      </svg>
-                      <span>{idCardPreview ? "Replace ID Card" : "Upload ID Card"}</span>
-                    </>
-                  )}
-                </button>
-
-                {idCardPreview && (
-                  <button
-                    type="button"
-                    disabled={isUploadingIdCard}
-                    onClick={() => setIsViewingIdCard(true)}
-                    className="px-2.5 py-1.5 rounded-lg bg-gray-200/70 hover:bg-gray-300 text-gray-700 font-medium text-xs transition shrink-0"
-                    title="View uploaded ID card"
+              {/* 2 Separate Upload Slots (Side-by-side on desktop, stacked on mobile) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+                {[
+                  {
+                    side: "front" as const,
+                    title: "Front Side",
+                    subtitle: "Photo & Student Info",
+                    url: idCardFrontPreview,
+                    isUploading: isUploadingFrontIdCard,
+                    inputRef: idCardFrontInputRef,
+                    viewLabel: "View Front",
+                  },
+                  {
+                    side: "back" as const,
+                    title: "Back Side",
+                    subtitle: "Barcode & Details",
+                    url: idCardBackPreview,
+                    isUploading: isUploadingBackIdCard,
+                    inputRef: idCardBackInputRef,
+                    viewLabel: "View Back",
+                  },
+                ].map((slot) => (
+                  <div
+                    key={slot.side}
+                    className="rounded-lg border border-gray-200 bg-white p-2.5 space-y-2 flex flex-col justify-between"
                   >
-                    View ID Card
-                  </button>
-                )}
+                    <div className="flex items-start justify-between gap-1">
+                      <div>
+                        <p className="text-[11px] font-bold text-gray-900">{slot.title}</p>
+                        <p className="text-[10px] text-gray-500">{slot.subtitle}</p>
+                      </div>
+                      <span
+                        className={`h-2 w-2 rounded-full mt-1 shrink-0 ${
+                          slot.url ? "bg-emerald-500" : "bg-gray-300"
+                        }`}
+                        title={slot.url ? "Uploaded" : "Pending"}
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={slot.isUploading || isBlocked}
+                        onClick={() => slot.inputRef.current?.click()}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-gray-50 hover:bg-gray-100 text-gray-700 font-semibold text-[11px] border border-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {slot.isUploading ? (
+                          <>
+                            <div className="h-3 w-3 border-2 border-gray-600 border-t-transparent rounded-full animate-spin" />
+                            <span>Uploading...</span>
+                          </>
+                        ) : (
+                          <>
+                            <svg className="w-3 h-3 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                            </svg>
+                            <span>{slot.url ? "Replace" : "Upload"}</span>
+                          </>
+                        )}
+                      </button>
+
+                      {slot.url && (
+                        <button
+                          type="button"
+                          disabled={slot.isUploading}
+                          onClick={() => setViewingIdCardSide(slot.side)}
+                          className="px-2 py-1.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[11px] border border-indigo-200/70 transition shrink-0"
+                          title={slot.viewLabel}
+                        >
+                          {slot.viewLabel}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ── ID Card Preview Modal ── */}
-      {isViewingIdCard && idCardPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4">
+      {/* ── ID Card Preview Modal (Front or Back) ── */}
+      {viewingIdCardSide && activeIdCardUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => setViewingIdCardSide(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-gray-900 text-base">Uploaded University ID Card</h3>
+              <h3 className="font-bold text-gray-900 text-base">
+                University ID Card —{" "}
+                {viewingIdCardSide === "back" ? "Back Side (Barcode)" : "Front Side"}
+              </h3>
               <button
                 type="button"
-                onClick={() => setIsViewingIdCard(false)}
+                onClick={() => setViewingIdCardSide(null)}
                 className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
               >
                 ✕
@@ -626,21 +723,21 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
             <div className="max-h-[65vh] overflow-auto rounded-xl border border-gray-200 flex items-center justify-center bg-gray-50 p-2">
               {isIdCardPdf ? (
                 <iframe
-                  src={idCardPreview}
-                  title="University ID Card PDF"
+                  src={activeIdCardUrl}
+                  title={`University ID Card (${viewingIdCardSide}) PDF`}
                   className="w-full h-[60vh] rounded-lg bg-white"
                 />
               ) : (
                 <img
-                  src={idCardPreview}
-                  alt="University ID Card"
+                  src={activeIdCardUrl}
+                  alt={`University ID Card (${viewingIdCardSide})`}
                   className="max-h-full max-w-full object-contain rounded-lg shadow-xs"
                 />
               )}
             </div>
             <div className="flex items-center justify-between gap-3 pt-2">
               <a
-                href={idCardPreview}
+                href={activeIdCardUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition"
@@ -652,7 +749,7 @@ export default function StudentProfileCard({ initialProfile }: StudentProfileCar
               </a>
               <button
                 type="button"
-                onClick={() => setIsViewingIdCard(false)}
+                onClick={() => setViewingIdCardSide(null)}
                 className="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-semibold hover:bg-gray-800 transition"
               >
                 Close Preview
