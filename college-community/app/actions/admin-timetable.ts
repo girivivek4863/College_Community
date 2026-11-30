@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { verifyAdminJwt } from "@/lib/auth/jwt";
 import { dbConnect } from "@/lib/db/connect";
+import { getTodayISTDate, normalizeOverrideDate } from "@/lib/date";
 import Department from "@/models/Department";
 import Course from "@/models/Course";
 import Semester from "@/models/Semester";
@@ -358,6 +359,20 @@ export async function saveOverride(
   if (!data.date) return { success: false, message: "Override date is required." };
   if (!data.overrideType) return { success: false, message: "Override type is required." };
 
+  // Normalize and enforce today/future date in Asia/Kolkata (IST) before DB writes
+  const normalizedDate = normalizeOverrideDate(data.date);
+  if (!normalizedDate) {
+    return { success: false, message: "Invalid date format." };
+  }
+
+  const todayIST = getTodayISTDate();
+  if (normalizedDate < todayIST) {
+    return {
+      success: false,
+      message: "Cannot create an override for a past date.",
+    };
+  }
+
   // Validate scope requirements
   if (data.scopeType === "department" && !data.departmentId) {
     return { success: false, message: "Department is required for department-scoped overrides." };
@@ -379,11 +394,8 @@ export async function saveOverride(
     }
   }
 
-  // Parse date to midnight UTC
-  const dateObj = new Date(data.date + "T00:00:00.000Z");
-  if (isNaN(dateObj.getTime())) {
-    return { success: false, message: "Invalid date format." };
-  }
+  // Parse normalized YYYY-MM-DD to midnight UTC (compatible with Student Dashboard queries)
+  const dateObj = new Date(`${normalizedDate}T00:00:00.000Z`);
 
   const payload: any = {
     date: dateObj,
@@ -418,7 +430,7 @@ export async function saveOverride(
 
   return {
     success: true,
-    message: `Override for ${data.date} saved successfully.`,
+    message: `Override for ${normalizedDate} saved successfully.`,
     override: mapOverrideDoc(savedDoc),
   };
 }

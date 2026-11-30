@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition, useCallback } from "react";
+import { useState, useTransition, useCallback, useEffect } from "react";
 import ToastContainer, { ToastMessage } from "@/components/admin/Toast";
+import { getTodayISTDate, normalizeOverrideDate } from "@/lib/date";
 import {
   saveWeeklyTimetable,
   deleteWeeklyTimetable,
@@ -938,6 +939,8 @@ function OverridesPanel({
 
   // Form state
   const [date, setDate] = useState("");
+  const [todayDate, setTodayDate] = useState("");
+  const [dateError, setDateError] = useState<string | null>(null);
   const [scopeType, setScopeType] = useState<OverrideScopeType>("all");
   const [selectedDeptId, setSelectedDeptId] = useState("");
   const [selectedDeptName, setSelectedDeptName] = useState("");
@@ -946,6 +949,11 @@ function OverridesPanel({
   const [description, setDescription] = useState("");
   const [classes, setClasses] = useState<OverrideClassEntry[]>([]);
   const [targetSlot, setTargetSlot] = useState({ startTime: "", endTime: "" });
+
+  // Compute today's IST date client-side after mount to prevent React hydration mismatches
+  useEffect(() => {
+    setTodayDate(getTodayISTDate());
+  }, []);
 
   // Unique departments from cohortOptions
   const departments = Array.from(
@@ -956,6 +964,7 @@ function OverridesPanel({
     setEditingId(null);
     setShowForm(false);
     setDate("");
+    setDateError(null);
     setScopeType("all");
     setSelectedDeptId("");
     setSelectedDeptName("");
@@ -969,6 +978,7 @@ function OverridesPanel({
   const loadForEdit = (item: AdminOverrideItem) => {
     setEditingId(item.id);
     setDate(item.date.split("T")[0]);
+    setDateError(null);
     setScopeType(item.scopeType);
     setSelectedDeptId(item.departmentId || "");
     setSelectedDeptName(item.departmentName || "");
@@ -1002,11 +1012,36 @@ function OverridesPanel({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!date) { addToast("Date is required.", "error"); return; }
+    const currentToday = getTodayISTDate();
+    setTodayDate(currentToday);
+
+    if (!date) {
+      const msg = "Override date is required.";
+      setDateError(msg);
+      addToast(msg, "error");
+      return;
+    }
+
+    const normalizedDate = normalizeOverrideDate(date);
+    if (!normalizedDate) {
+      const msg = "Please enter a valid override date.";
+      setDateError(msg);
+      addToast(msg, "error");
+      return;
+    }
+
+    if (normalizedDate < currentToday) {
+      const msg = "Cannot create an override for a past date. Please select today or a future date.";
+      setDateError(msg);
+      addToast(msg, "error");
+      return;
+    }
+
+    setDateError(null);
 
     const input: SaveOverrideInput = {
       id: editingId || undefined,
-      date,
+      date: normalizedDate,
       scopeType,
       departmentId: scopeType === "department" ? selectedDeptId : undefined,
       departmentName: scopeType === "department" ? selectedDeptName : undefined,
@@ -1025,6 +1060,9 @@ function OverridesPanel({
         addToast(res.message, "success");
         resetForm();
       } else {
+        if (res.message && res.message.toLowerCase().includes("date")) {
+          setDateError(res.message);
+        }
         addToast(res.message || "Failed to save override", "error");
       }
     });
@@ -1107,7 +1145,7 @@ function OverridesPanel({
         </div>
 
         {(showForm || editingId) && (
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          <form noValidate onSubmit={handleSubmit} className="p-6 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Date Picker */}
               <div>
@@ -1117,13 +1155,28 @@ function OverridesPanel({
                 <input
                   type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  min={todayDate || undefined}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    if (dateError) setDateError(null);
+                  }}
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition"
+                  aria-invalid={Boolean(dateError)}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:ring-2 outline-none transition ${
+                    dateError
+                      ? "border-red-400 bg-red-50/40 focus:border-red-500 focus:ring-red-100"
+                      : "border-gray-300 focus:border-amber-500 focus:ring-amber-100"
+                  }`}
                 />
-                <p className="mt-1 text-xs text-gray-500">
-                  Select the specific date this override applies to.
-                </p>
+                {dateError ? (
+                  <p role="alert" className="mt-1.5 text-xs font-semibold text-red-600">
+                    {dateError}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-gray-500">
+                    Select today or a future date this override applies to.
+                  </p>
+                )}
               </div>
 
               {/* Override Type */}
