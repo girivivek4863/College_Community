@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>College Community Platform — Chen's Notation ER Diagram</title>
+  <!-- Tailwind CSS for clean, responsive toolbar and UI overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter font for crisp publication-grade typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Base typography and viewport locking for smooth pan/zoom workspace */
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle dotted blueprint backdrop behind the framed diagram canvas */
+    .workspace-grid {
+      background-color: #eef2f6;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+
+    /* Interactive cursor feedback inside SVG */
+    #viewport {
+      cursor: grab;
+      touch-action: none;
+    }
+    #viewport.is-panning {
+      cursor: grabbing;
+    }
+    .draggable-node {
+      cursor: grab;
+    }
+    .draggable-node:active {
+      cursor: grabbing;
+    }
+
+    /* Smooth highlight dimming transitions */
+    .er-element {
+      transition: opacity 180ms ease;
+    }
+    .er-dimmed {
+      opacity: 0.2;
+    }
+
+    /* Crisp drop shadow on the white framed sheet on screen */
+    #er-svg {
+      box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.22), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+      background: #ffffff;
+      border-radius: 4px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Custom scrollbar for toolbar overflow on narrow screens */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Print styling: landscape A4/A3 fit with zero chrome */
+    @page {
+      size: landscape;
+      margin: 6mm;
+    }
+    @media print {
+      html, body {
+        width: 100% !important;
+        height: 100% !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #viewport {
+        position: static !important;
+        width: 100% !important;
+        height: 100vh !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+        background-image: none !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        overflow: visible !important;
+      }
+      #canvas-stage {
+        transform: none !important;
+        width: 100% !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      #er-svg {
+        width: 100% !important;
+        height: auto !important;
+        max-height: 98vh !important;
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
+      .er-dimmed {
+        opacity: 1 !important;
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- ==================== TOP INTERACTIVE TOOLBAR ==================== -->
+  <header class="no-print fixed top-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-full mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+
+      <!-- Left: App Brand & Quick Status -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-[#0D7377] flex items-center justify-center text-white shadow-sm">
+          <!-- ER Diagram Mini Icon -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="4" width="7" height="5" rx="1" />
+            <polygon points="12,10 15.5,13.5 12,17 8.5,13.5" fill="#F6C453" stroke="currentColor" />
+            <rect x="15" y="15" width="7" height="5" rx="1" />
+            <line x1="9" y1="6.5" x2="12" y2="10" />
+            <line x1="12" y1="17" x2="15" y2="17.5" />
+          </svg>
+        </div>
+        <div class="hidden md:block leading-tight">
+          <h1 class="text-sm font-bold text-slate-900 tracking-tight">College Community ER Studio</h1>
+          <p class="text-[11px] text-slate-500 font-medium">14 Collections + Admin Auth • Drag any node</p>
+        </div>
+      </div>
+
+      <!-- Center: Theme, Attributes, Zoom & Reset Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+
+        <!-- Theme Switcher Segmented Control -->
+        <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200" role="group" aria-label="Diagram Theme">
+          <button id="btn-theme-teal" type="button"
+            class="px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all bg-[#0D7377] text-white shadow-sm flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#F6C453] border border-white/60 inline-block"></span>
+            <span>Teal &amp; Gold</span>
+          </button>
+          <button id="btn-theme-bw" type="button"
+            class="px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-white border border-slate-900 inline-block"></span>
+            <span>Classic B&amp;W Print</span>
+          </button>
+        </div>
+
+        <!-- Attributes Toggle -->
+        <button id="btn-toggle-attrs" type="button" title="Show or hide attribute ovals"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors flex items-center gap-1.5 shadow-xs">
+          <svg class="w-3.5 h-3.5 text-[#0D7377]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <ellipse cx="12" cy="12" rx="9" ry="5.5" />
+          </svg>
+          <span id="attrs-toggle-label">All Attributes</span>
+        </button>
+
+        <!-- Zoom Controls -->
+        <div class="inline-flex items-center bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
+          <button id="btn-zoom-out" type="button" title="Zoom Out"
+            class="px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors border-r border-slate-200">−</button>
+          <button id="btn-zoom-reset" type="button" title="Reset Zoom to 100%"
+            class="px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 min-w-[52px] text-center tabular-nums">100%</button>
+          <button id="btn-zoom-in" type="button" title="Zoom In"
+            class="px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors border-l border-slate-200">+</button>
+          <button id="btn-fit" type="button" title="Fit Entire Diagram to Screen"
+            class="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors border-l border-slate-200 flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            </svg>
+            <span class="hidden sm:inline">Fit</span>
+          </button>
+        </div>
+
+        <!-- Reset Layout Button -->
+        <button id="btn-reset-layout" type="button" title="Restore default node coordinates"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 text-slate-700 transition-colors flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span class="hidden lg:inline">Reset Layout</span>
+        </button>
+      </div>
+
+      <!-- Right: Export Buttons -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-export-png" type="button"
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0D7377] hover:bg-[#095a5d] text-white shadow-sm transition-colors flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>HD PNG</span>
+        </button>
+        <button id="btn-export-svg" type="button"
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 shadow-xs transition-colors flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="16 18 22 12 16 6" />
+            <polyline points="8 6 2 12 8 18" />
+          </svg>
+          <span>SVG</span>
+        </button>
+        <button id="btn-print" type="button"
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition-colors flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 6 2 18 2 18 9" />
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+            <rect x="6" y="14" width="12" height="8" />
+          </svg>
+          <span>Print / PDF</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ==================== INTERACTIVE PAN/ZOOM VIEWPORT ==================== -->
+  <main id="viewport" class="workspace-grid relative flex-1 w-full h-full pt-[52px] overflow-hidden">
+    <div id="canvas-stage" class="origin-top-left will-change-transform inline-block">
+      <!-- Main Publication-Grade SVG Canvas (2500 x 1650) -->
+      <svg id="er-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2500 1650" width="2500" height="1650" role="img" aria-label="College Community Platform Chen's Notation ER Diagram">
+        <!-- SVG content dynamically rendered and updated via JavaScript -->
+      </svg>
+    </div>
+
+    <!-- Subtle Bottom-Left Hint Pill (Hidden on Print) -->
+    <div id="hint-pill" class="no-print fixed bottom-4 left-4 z-20 hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/90 backdrop-blur border border-slate-200 shadow-sm text-[11px] font-medium text-slate-600">
+      <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+      <span>Scroll to zoom • Drag canvas to pan • Drag any box/diamond/oval to adjust • Click entity to inspect</span>
+    </div>
+
+    <!-- Dismissible Entity Inspector Info Pill (Bottom-Right, Hidden on Print) -->
+    <aside id="entity-info-card" class="no-print fixed bottom-4 right-4 z-30 hidden w-[340px] max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+      <div id="info-header" class="px-4 py-3 bg-[#0D7377] text-white flex items-start justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="info-entity-name" class="text-sm font-extrabold tracking-wide uppercase">ENTITY</h2>
+            <span id="info-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/20 text-white">Collection</span>
+          </div>
+          <p class="text-xs text-teal-100 mt-0.5 font-mono" id="info-collection-name">collection_name</p>
+        </div>
+        <button id="btn-close-info" type="button" aria-label="Close entity details"
+          class="p-1 rounded-lg hover:bg-white/20 text-white transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p id="info-description" class="text-slate-600 leading-relaxed"></p>
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">References / Foreign Keys</p>
+          <div id="info-fks" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Connected Relationships</p>
+          <ul id="info-rels" class="space-y-1 text-slate-700"></ul>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Non-blocking Toast Message Box (replaces alert()) -->
+    <div id="toast" class="no-print fixed top-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 translate-y-[-8px] transition-all duration-200">
+      <div class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="toast-text">Ready</span>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * COLLEGE COMMUNITY PLATFORM — CHEN'S NOTATION ER DIAGRAM STUDIO
+     * ============================================================================
+     * Complete self-contained SVG ER renderer with:
+     * - 15 Entities (14 MongoDB Collections + 1 Conceptual Admin JWT Auth)
+     * - 17 Relationships with precise geometry-aware cardinality placement
+     * - Teal & Gold + Classic B&W Print themes
+     * - Full pan/zoom + individual drag-and-drop for Entities, Diamonds, & Ovals
+     * - Click-to-highlight entity inspector
+     * - Crisp HD PNG (3750x2475), vector SVG, and Landscape PDF Print exports
+     */
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const VIEWBOX_W = 2500;
+    const VIEWBOX_H = 1650;
+
+    // Color themes matching exact publication-grade academic ER styling
+    const THEMES = {
+      teal: {
+        name: "Teal & Gold",
+        canvasBg: "#FFFFFF",
+        frameStroke: "#111827",
+        innerFrameStroke: "#CBD5E1",
+        titleColor: "#0F172A",
+        subtitleColor: "#475569",
+        entityFill: "#0D7377",
+        entityStroke: "#094D50",
+        entityText: "#FFFFFF",
+        conceptualFill: "#E6F4F4",
+        conceptualStroke: "#0D7377",
+        conceptualText: "#094D50",
+        diamondFill: "#F6C453",
+        diamondStroke: "#1F2937",
+        diamondText: "#111827",
+        attrFill: "#FFFFFF",
+        attrStroke: "#111827",
+        attrText: "#111827",
+        lineStroke: "#1E293B",
+        cardText: "#1D4ED8",
+        cardPillBg: "#FFFFFF",
+        legendBg: "#FFFFFF",
+        legendStroke: "#111827",
+        legendTitle: "#0F172A",
+        legendText: "#1E293B"
+      },
+      bw: {
+        name: "Classic B&W Print",
+        canvasBg: "#FFFFFF",
+        frameStroke: "#000000",
+        innerFrameStroke: "#000000",
+        titleColor: "#000000",
+        subtitleColor: "#333333",
+        entityFill: "#FFFFFF",
+        entityStroke: "#000000",
+        entityText: "#000000",
+        conceptualFill: "#FFFFFF",
+        conceptualStroke: "#000000",
+        conceptualText: "#000000",
+        diamondFill: "#FFFFFF",
+        diamondStroke: "#000000",
+        diamondText: "#000000",
+        attrFill: "#FFFFFF",
+        attrStroke: "#000000",
+        attrText: "#000000",
+        lineStroke: "#000000",
+        cardText: "#000000",
+        cardPillBg: "#FFFFFF",
+        legendBg: "#FFFFFF",
+        legendStroke: "#000000",
+        legendTitle: "#000000",
+        legendText: "#000000"
+      }
+    };
+
+    // Exact Default Entity Definitions (15 Entities)
+    const INITIAL_ENTITIES = [
+      {
+        id: "DEPARTMENT",
+        label: "DEPARTMENT",
+        cx: 280, cy: 255, w: 168, h: 52,
+        collection: "departments",
+        isConceptual: false,
+        description: "Top-level academic department (e.g., BTech, BCA, Management).",
+        fks: ["Root Hierarchy Collection (No Parent FK)"],
+        attributes: [
+          { id: "DEPT_id", label: "_id", cx: 135, cy: 145, isPK: true },
+          { id: "DEPT_name", label: "name (UK)", cx: 280, cy: 125, isUK: true },
+          { id: "DEPT_createdAt", label: "createdAt", cx: 420, cy: 145 }
+        ]
+      },
+      {
+        id: "COURSE",
+        label: "COURSE",
+        cx: 760, cy: 255, w: 148, h: 52,
+        collection: "courses",
+        isConceptual: false,
+        description: "Academic branch or degree program under a Department (e.g., CSE, AIDS).",
+        fks: ["departmentId → departments._id"],
+        attributes: [
+          { id: "COURSE_id", label: "_id", cx: 645, cy: 130, isPK: true },
+          { id: "COURSE_name", label: "name", cx: 760, cy: 118 },
+          { id: "COURSE_createdAt", label: "createdAt", cx: 875, cy: 130 }
+        ]
+      },
+      {
+        id: "SEMESTER",
+        label: "SEMESTER",
+        cx: 1240, cy: 255, w: 156, h: 52,
+        collection: "semesters",
+        isConceptual: false,
+        description: "Semester level within a specific Course (e.g., Semester 1 to Semester 8).",
+        fks: ["courseId → courses._id"],
+        attributes: [
+          { id: "SEM_id", label: "_id", cx: 1125, cy: 130, isPK: true },
+          { id: "SEM_name", label: "name", cx: 1240, cy: 118 },
+          { id: "SEM_createdAt", label: "createdAt", cx: 1355, cy: 130 }
+        ]
+      },
+      {
+        id: "SECTION",
+        label: "SECTION",
+        cx: 1720, cy: 255, w: 150, h: 52,
+        collection: "sections",
+        isConceptual: false,
+        description: "Student cohort/section under a Semester (e.g., Section A, Section E).",
+        fks: ["semesterId → semesters._id"],
+        attributes: [
+          { id: "SEC_id", label: "_id", cx: 1605, cy: 130, isPK: true },
+          { id: "SEC_name", label: "name", cx: 1720, cy: 118 },
+          { id: "SEC_createdAt", label: "createdAt", cx: 1835, cy: 130 }
+        ]
+      },
+      {
+        id: "WEEKLY_TIMETABLE",
+        label: "WEEKLY_TIMETABLE",
+        cx: 2195, cy: 255, w: 205, h: 52,
+        collection: "weeklytimetables",
+        isConceptual: false,
+        description: "Master Mon–Fri weekly lecture schedule mapped 1:1 to a Section with embedded time slots.",
+        fks: ["sectionId → sections._id", "departmentId, courseId, semesterId"],
+        attributes: [
+          { id: "WTT_id", label: "_id", cx: 2075, cy: 130, isPK: true },
+          { id: "WTT_daySlots", label: "daySlots", cx: 2220, cy: 122, isMultivalued: true },
+          { id: "WTT_updatedAt", label: "updatedAt", cx: 2365, cy: 165 }
+        ]
+      },
+      {
+        id: "TIMETABLE_OVERRIDE",
+        label: "TIMETABLE_OVERRIDE",
+        cx: 2195, cy: 625, w: 215, h: 52,
+        collection: "timetableoverrides",
+        isConceptual: false,
+        description: "Date-specific holidays, seminars, or Saturday exception schedules overriding master timetables.",
+        fks: ["targetScope[] → Dept / Course / Sem / Section IDs"],
+        attributes: [
+          { id: "TTO_id", label: "_id", cx: 2365, cy: 515, isPK: true },
+          { id: "TTO_date", label: "date", cx: 2390, cy: 588 },
+          { id: "TTO_type", label: "overrideType", cx: 2382, cy: 665 },
+          { id: "TTO_desc", label: "description", cx: 2340, cy: 745 },
+          { id: "TTO_scope", label: "targetScope", cx: 2185, cy: 765, isMultivalued: true }
+        ]
+      },
+      {
+        id: "BANNER",
+        label: "BANNER",
+        cx: 255, cy: 645, w: 148, h: 52,
+        collection: "banners",
+        isConceptual: false,
+        description: "Dashboard carousel banners (events, fests) with Cloudinary image URLs.",
+        fks: ["Managed via Admin JWT Panel", "Cloudinary imageUrl"],
+        attributes: [
+          { id: "BAN_id", label: "_id", cx: 115, cy: 535, isPK: true },
+          { id: "BAN_img", label: "imageUrl", cx: 95, cy: 615 },
+          { id: "BAN_alt", label: "altText", cx: 105, cy: 695 },
+          { id: "BAN_link", label: "redirectLink", cx: 165, cy: 775 },
+          { id: "BAN_active", label: "isActive", cx: 310, cy: 778 }
+        ]
+      },
+      {
+        id: "ADMIN",
+        label: "ADMIN",
+        subtitle: "(JWT Auth)",
+        cx: 635, cy: 645, w: 162, h: 56,
+        collection: "Conceptual (.env + JWT)",
+        isConceptual: true,
+        description: "Conceptual external authentication entity verified via .env credentials & HttpOnly JWT cookie (jose).",
+        fks: ["No MongoDB Collection", "Protects /admin/* & /api/admin/*"],
+        attributes: [
+          { id: "ADM_email", label: "email (UK)", cx: 535, cy: 518, isUK: true },
+          { id: "ADM_role", label: "role", cx: 640, cy: 505 },
+          { id: "ADM_jwt", label: "jwtToken", cx: 742, cy: 522 }
+        ]
+      },
+      {
+        id: "ANNOUNCEMENT",
+        label: "ANNOUNCEMENT",
+        cx: 1140, cy: 505, w: 185, h: 52,
+        collection: "announcements",
+        isConceptual: false,
+        description: "Categorized notices (Urgent, Exam, Event, General) targeted via Cascading Scope Selector.",
+        fks: ["targetScope[] → Dept / Course / Sem / Section IDs"],
+        attributes: [
+          { id: "ANN_id", label: "_id", cx: 1025, cy: 392, isPK: true },
+          { id: "ANN_title", label: "title", cx: 1140, cy: 382 },
+          { id: "ANN_type", label: "type", cx: 1255, cy: 392 },
+          { id: "ANN_desc", label: "description", cx: 1015, cy: 612 },
+          { id: "ANN_scope", label: "targetScope", cx: 1168, cy: 622, isMultivalued: true }
+        ]
+      },
+      {
+        id: "RESOURCE",
+        label: "RESOURCE",
+        cx: 1140, cy: 825, w: 158, h: 52,
+        collection: "resources",
+        isConceptual: false,
+        description: "Structured academic PDFs (Syllabus, Calendar, Notes, Mid/End PYQs) hosted on Cloudinary.",
+        fks: ["targetScope[] → Dept / Course / Sem / Section IDs", "Cloudinary fileUrl"],
+        attributes: [
+          { id: "RES_id", label: "_id", cx: 990, cy: 735, isPK: true },
+          { id: "RES_title", label: "title", cx: 965, cy: 815 },
+          { id: "RES_type", label: "resourceType", cx: 980, cy: 895 },
+          { id: "RES_subj", label: "subjectName", cx: 1105, cy: 938 },
+          { id: "RES_term", label: "examTerm", cx: 1248, cy: 928 },
+          { id: "RES_url", label: "fileUrl", cx: 1302, cy: 858 }
+        ]
+      },
+      {
+        id: "STUDENT",
+        label: "STUDENT",
+        cx: 1140, cy: 1200, w: 168, h: 56,
+        collection: "students",
+        isConceptual: false,
+        description: "Central student identity synced via Clerk Webhook, linked to academic hierarchy with dual-side ID verification.",
+        fks: ["departmentId → departments._id", "courseId → courses._id", "semesterId → semesters._id", "sectionId → sections._id"],
+        attributes: [
+          { id: "STU_id", label: "_id", cx: 955, cy: 1095, isPK: true },
+          { id: "STU_clerk", label: "clerkId (UK)", cx: 925, cy: 1175, isUK: true },
+          { id: "STU_email", label: "email (UK)", cx: 935, cy: 1255, isUK: true },
+          { id: "STU_roll", label: "rollNumber (UK)", cx: 985, cy: 1335, isUK: true },
+          { id: "STU_name", label: "name", cx: 1112, cy: 1362 },
+          { id: "STU_mobile", label: "mobile", cx: 1235, cy: 1345 },
+          { id: "STU_status", label: "verificationStatus", cx: 1325, cy: 1272 },
+          { id: "STU_idCards", label: "idCardUrls", cx: 1145, cy: 1068, isMultivalued: true }
+        ]
+      },
+      {
+        id: "ITEM",
+        label: "ITEM",
+        cx: 380, cy: 1200, w: 156, h: 52,
+        collection: "items (Lost & Found)",
+        isConceptual: false,
+        description: "Campus Lost & Found entries reported by verified students with Cloudinary item photo.",
+        fks: ["reportedBy → students.clerkId", "Cloudinary imageUrl"],
+        attributes: [
+          { id: "ITM_id", label: "_id", cx: 215, cy: 1085, isPK: true },
+          { id: "ITM_title", label: "title", cx: 330, cy: 1070 },
+          { id: "ITM_status", label: "status", cx: 448, cy: 1075 },
+          { id: "ITM_cat", label: "category", cx: 195, cy: 1200 },
+          { id: "ITM_loc", label: "location", cx: 240, cy: 1312 },
+          { id: "ITM_img", label: "imageUrl", cx: 390, cy: 1325 }
+        ]
+      },
+      {
+        id: "CLUB",
+        label: "CLUB",
+        cx: 1755, cy: 1065, w: 146, h: 52,
+        collection: "clubs",
+        isConceptual: false,
+        description: "Campus Clubs & Societies storing joined student Clerk IDs in a multivalued members array.",
+        fks: ["members[] → students.clerkId", "Cloudinary bannerImageUrl"],
+        attributes: [
+          { id: "CLB_id", label: "_id", cx: 1648, cy: 948, isPK: true },
+          { id: "CLB_name", label: "name (UK)", cx: 1765, cy: 938, isUK: true },
+          { id: "CLB_cat", label: "category", cx: 1882, cy: 955 },
+          { id: "CLB_banner", label: "bannerImageUrl", cx: 1638, cy: 1185 },
+          { id: "CLB_members", label: "members", cx: 1792, cy: 1198, isMultivalued: true }
+        ]
+      },
+      {
+        id: "CHANNEL",
+        label: "CHANNEL",
+        cx: 2195, cy: 1200, w: 158, h: 52,
+        collection: "channels",
+        isConceptual: false,
+        description: "Discussion channels supporting Global rooms, Club-gated chats, and Targeted Academic Groups.",
+        fks: ["associatedId / clubId → clubs._id", "targetScope[] → Dept / Course / Sem / Section IDs"],
+        attributes: [
+          { id: "CHN_id", label: "_id", cx: 2355, cy: 1090, isPK: true },
+          { id: "CHN_name", label: "name", cx: 2382, cy: 1172 },
+          { id: "CHN_type", label: "type", cx: 2368, cy: 1255 },
+          { id: "CHN_scope", label: "targetScope", cx: 2258, cy: 1342, isMultivalued: true }
+        ]
+      },
+      {
+        id: "MESSAGE",
+        label: "MESSAGE",
+        cx: 1615, cy: 1490, w: 158, h: 52,
+        collection: "messages",
+        isConceptual: false,
+        description: "Individual chat messages stored per channel and polled by active students.",
+        fks: ["channelId → channels._id", "senderId → students.clerkId"],
+        attributes: [
+          { id: "MSG_id", label: "_id", cx: 1450, cy: 1575, isPK: true },
+          { id: "MSG_content", label: "content", cx: 1568, cy: 1592 },
+          { id: "MSG_sender", label: "senderName", cx: 1695, cy: 1592 },
+          { id: "MSG_created", label: "createdAt", cx: 1815, cy: 1572 }
+        ]
+      }
+    ];
+
+    // Exact Default Relationship Definitions (17 Relationships)
+    const INITIAL_RELATIONSHIPS = [
+      { id: "R1", label: "has", cx: 520, cy: 255, fromEntity: "DEPARTMENT", cardFrom: "1", toEntity: "COURSE", cardTo: "N" },
+      { id: "R2", label: "has", cx: 1000, cy: 255, fromEntity: "COURSE", cardFrom: "1", toEntity: "SEMESTER", cardTo: "N" },
+      { id: "R3", label: "has", cx: 1480, cy: 255, fromEntity: "SEMESTER", cardFrom: "1", toEntity: "SECTION", cardTo: "N" },
+      { id: "R4", label: "follows", cx: 1950, cy: 255, fromEntity: "SECTION", cardFrom: "1", toEntity: "WEEKLY_TIMETABLE", cardTo: "1" },
+      { id: "R5", label: "modified by", cx: 2195, cy: 440, fromEntity: "WEEKLY_TIMETABLE", cardFrom: "M", toEntity: "TIMETABLE_OVERRIDE", cardTo: "N" },
+      { id: "R6", label: "publishes", cx: 445, cy: 645, fromEntity: "ADMIN", cardFrom: "1", toEntity: "BANNER", cardTo: "N" },
+      { id: "R7", label: "posts", cx: 885, cy: 550, fromEntity: "ADMIN", cardFrom: "1", toEntity: "ANNOUNCEMENT", cardTo: "N" },
+      { id: "R8", label: "uploads", cx: 855, cy: 750, fromEntity: "ADMIN", cardFrom: "1", toEntity: "RESOURCE", cardTo: "N" },
+      { id: "R9", label: "verifies", cx: 745, cy: 965, fromEntity: "ADMIN", cardFrom: "1", toEntity: "STUDENT", cardTo: "N" },
+      { id: "R10", label: "receives", cx: 1450, cy: 395, fromEntity: "SECTION", cardFrom: "M", toEntity: "ANNOUNCEMENT", cardTo: "N" },
+      { id: "R11", label: "accesses", cx: 1470, cy: 615, fromEntity: "SECTION", cardFrom: "M", toEntity: "RESOURCE", cardTo: "N" },
+      { id: "R12", label: "enrolls", cx: 1535, cy: 815, fromEntity: "SECTION", cardFrom: "1", toEntity: "STUDENT", cardTo: "N" },
+      { id: "R13", label: "reports", cx: 755, cy: 1200, fromEntity: "STUDENT", cardFrom: "1", toEntity: "ITEM", cardTo: "N" },
+      { id: "R14", label: "joins", cx: 1450, cy: 1125, fromEntity: "STUDENT", cardFrom: "M", toEntity: "CLUB", cardTo: "N" },
+      { id: "R15", label: "auto-creates", cx: 1985, cy: 1130, fromEntity: "CLUB", cardFrom: "1", toEntity: "CHANNEL", cardTo: "1" },
+      { id: "R16", label: "sends", cx: 1375, cy: 1415, fromEntity: "STUDENT", cardFrom: "1", toEntity: "MESSAGE", cardTo: "N" },
+      { id: "R17", label: "contains", cx: 1935, cy: 1390, fromEntity: "CHANNEL", cardFrom: "1", toEntity: "MESSAGE", cardTo: "N" }
+    ];
+
+    // Deep clone helper for clean layout resets
+    function cloneData(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    // Application Reactive State
+    const state = {
+      theme: "teal",
+      showAttributes: true,
+      selectedEntityId: null,
+      entities: cloneData(INITIAL_ENTITIES),
+      relationships: cloneData(INITIAL_RELATIONSHIPS),
+      scale: 0.55,
+      panX: 0,
+      panY: 0,
+      // Interaction tracking
+      isPanning: false,
+      panStartClientX: 0,
+      panStartClientY: 0,
+      panOriginX: 0,
+      panOriginY: 0,
+      dragging: null, // { type: 'entity'|'rel'|'attr', id, entityId?, startClientX, startClientY, origCx, origCy, moved }
+      toastTimer: null
+    };
+
+    // DOM References
+    const svgEl = document.getElementById("er-svg");
+    const viewportEl = document.getElementById("viewport");
+    const stageEl = document.getElementById("canvas-stage");
+    const zoomResetBtn = document.getElementById("btn-zoom-reset");
+    const infoCardEl = document.getElementById("entity-info-card");
+    const toastEl = document.getElementById("toast");
+    const toastTextEl = document.getElementById("toast-text");
+
+    /**
+     * Helper to create an SVG element with attributes in one call.
+     */
+    function createSvgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+      return el;
+    }
+
+    /**
+     * Computes clean dynamic ellipse radii for an attribute label so text
+     * always has comfortable horizontal padding without overflowing or cramping.
+     */
+    function getAttributeRadii(attr) {
+      const charWidth = attr.isPK ? 7.3 : 6.9;
+      const baseRx = Math.ceil((attr.label.length * charWidth) / 2) + 17;
+      const rx = Math.max(35, attr.isMultivalued ? baseRx + 6 : baseRx);
+      const ry = attr.isMultivalued ? 21 : 17.5;
+      return { rx, ry };
+    }
+
+    /**
+     * Computes dynamic diamond half-width (hw) and half-height (hh) so
+     * relationship labels sit cleanly inside golden diamonds.
+     */
+    function getDiamondSize(label) {
+      const hw = Math.max(48, Math.ceil((label.length * 7.6) / 2) + 26);
+      const hh = Math.max(28, Math.min(36, Math.round(hw * 0.48)));
+      return { hw, hh };
+    }
+
+    /**
+     * Computes the exact point where a ray from a rectangle center (cx, cy)
+     * toward target (tx, ty) exits the rectangle boundary (width w, height h).
+     */
+    function rectEdgePoint(cx, cy, w, h, tx, ty) {
+      const dx = tx - cx;
+      const dy = ty - cy;
+      if (dx === 0 && dy === 0) return { x: cx, y: cy };
+      const hw = w / 2;
+      const hh = h / 2;
+      const sx = dx !== 0 ? hw / Math.abs(dx) : Infinity;
+      const sy = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+      const t = Math.min(sx, sy);
+      return { x: cx + dx * t, y: cy + dy * t };
+    }
+
+    /**
+     * Computes the exact point where a ray from a diamond center (cx, cy)
+     * toward target (tx, ty) exits the diamond boundary (half-width hw, half-height hh).
+     */
+    function diamondEdgePoint(cx, cy, hw, hh, tx, ty) {
+      const dx = tx - cx;
+      const dy = ty - cy;
+      if (dx === 0 && dy === 0) return { x: cx, y: cy };
+      // Diamond equation: |x|/hw + |y|/hh = 1
+      const denom = Math.abs(dx) / hw + Math.abs(dy) / hh;
+      const t = denom > 0 ? 1 / denom : 0;
+      return { x: cx + dx * t, y: cy + dy * t };
+    }
+
+    /**
+     * Places the cardinality label neatly at ~45% along the visible connector
+     * segment between the entity border and the diamond border.
+     */
+    function computeCardinalityPosition(entity, rel) {
+      const { hw, hh } = getDiamondSize(rel.label);
+      const pEntity = rectEdgePoint(entity.cx, entity.cy, entity.w, entity.h, rel.cx, rel.cy);
+      const pDiamond = diamondEdgePoint(rel.cx, rel.cy, hw, hh, entity.cx, entity.cy);
+      const ratio = 0.45;
+      return {
+        x: pEntity.x + (pDiamond.x - pEntity.x) * ratio,
+        y: pEntity.y + (pDiamond.y - pEntity.y) * ratio
+      };
+    }
+
+    /**
+     * Returns lookup maps for fast entity access and highlight resolution.
+     */
+    function getEntityMap() {
+      const map = new Map();
+      state.entities.forEach((e) => map.set(e.id, e));
+      return map;
+    }
+
+    /**
+     * Determines which entities and relationships are active when an entity is clicked.
+     */
+    function getHighlightSets() {
+      if (!state.selectedEntityId) return null;
+      const activeEntities = new Set([state.selectedEntityId]);
+      const activeRels = new Set();
+      state.relationships.forEach((r) => {
+        if (r.fromEntity === state.selectedEntityId || r.toEntity === state.selectedEntityId) {
+          activeRels.add(r.id);
+          activeEntities.add(r.fromEntity);
+          activeEntities.add(r.toEntity);
+        }
+      });
+      return { activeEntities, activeRels, primaryId: state.selectedEntityId };
+    }
+
+    /**
+     * Renders the Notation Legend Box cleanly inside the SVG at bottom-left
+     * (x=56, y=1390, width=540, height=210).
+     */
+    function buildLegendGroup(t) {
+      const g = createSvgEl("g", { id: "legend-box" });
+
+      // Outer rounded white legend container
+      g.appendChild(createSvgEl("rect", {
+        x: 56, y: 1390, width: 540, height: 210, rx: 12, ry: 12,
+        fill: t.legendBg, stroke: t.legendStroke, "stroke-width": 1.8
+      }));
+
+      // Legend Title
+      const title = createSvgEl("text", {
+        x: 78, y: 1419,
+        fill: t.legendTitle,
+        "font-size": 14,
+        "font-weight": 800,
+        "letter-spacing": "0.08em"
+      });
+      title.textContent = "NOTATION";
+      g.appendChild(title);
+
+      // Subtle divider under title
+      g.appendChild(createSvgEl("line", {
+        x1: 78, y1: 1429, x2: 574, y2: 1429,
+        stroke: t.innerFrameStroke, "stroke-width": 1.2
+      }));
+
+      const col1IconX = 112;
+      const col1TextX = 158;
+      const col2IconX = 390;
+      const col2TextX = 436;
+
+      // --- COLUMN 1 ---
+      // 1. Solid Entity Rectangle
+      g.appendChild(createSvgEl("rect", {
+        x: col1IconX - 32, y: 1445, width: 64, height: 24, rx: 3,
+        fill: t.entityFill, stroke: t.entityStroke, "stroke-width": 1.8
+      }));
+      const l1 = createSvgEl("text", { x: col1TextX, y: 1461, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l1.textContent = "Entity (MongoDB Collection)";
+      g.appendChild(l1);
+
+      // 2. Dashed Conceptual Entity
+      g.appendChild(createSvgEl("rect", {
+        x: col1IconX - 32, y: 1483, width: 64, height: 24, rx: 3,
+        fill: t.conceptualFill, stroke: t.conceptualStroke, "stroke-width": 1.8, "stroke-dasharray": "5 3"
+      }));
+      const l2 = createSvgEl("text", { x: col1TextX, y: 1499, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l2.textContent = "Conceptual Entity (JWT Auth)";
+      g.appendChild(l2);
+
+      // 3. Golden Diamond Relationship
+      const dy3 = 1533;
+      g.appendChild(createSvgEl("polygon", {
+        points: `${col1IconX},${dy3 - 15} ${col1IconX + 30},${dy3} ${col1IconX},${dy3 + 15} ${col1IconX - 30},${dy3}`,
+        fill: t.diamondFill, stroke: t.diamondStroke, "stroke-width": 1.8
+      }));
+      const l3 = createSvgEl("text", { x: col1TextX, y: 1537, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l3.textContent = "Relationship";
+      g.appendChild(l3);
+
+      // 4. Cardinality (1 N M)
+      const cText = createSvgEl("text", {
+        x: col1IconX, y: 1577,
+        fill: t.cardText, "font-size": 14.5, "font-weight": 800,
+        "text-anchor": "middle", "letter-spacing": "0.14em"
+      });
+      cText.textContent = "1 N M";
+      g.appendChild(cText);
+      const l4 = createSvgEl("text", { x: col1TextX, y: 1577, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l4.textContent = "Cardinality (One / Many)";
+      g.appendChild(l4);
+
+      // --- COLUMN 2 ---
+      // 5. Attribute Oval ("col")
+      g.appendChild(createSvgEl("ellipse", {
+        cx: col2IconX, cy: 1457, rx: 30, ry: 13,
+        fill: t.attrFill, stroke: t.attrStroke, "stroke-width": 1.5
+      }));
+      const a5 = createSvgEl("text", {
+        x: col2IconX, y: 1461, fill: t.attrText, "font-size": 11, "font-weight": 600, "text-anchor": "middle"
+      });
+      a5.textContent = "col";
+      g.appendChild(a5);
+      const l5 = createSvgEl("text", { x: col2TextX, y: 1461, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l5.textContent = "Attribute (Field)";
+      g.appendChild(l5);
+
+      // 6. Primary Key Oval ("_id" underlined)
+      g.appendChild(createSvgEl("ellipse", {
+        cx: col2IconX, cy: 1497, rx: 30, ry: 13,
+        fill: t.attrFill, stroke: t.attrStroke, "stroke-width": 1.6
+      }));
+      const a6 = createSvgEl("text", {
+        x: col2IconX, y: 1501, fill: t.attrText, "font-size": 11, "font-weight": 700,
+        "text-anchor": "middle", "text-decoration": "underline"
+      });
+      a6.textContent = "_id";
+      g.appendChild(a6);
+      const l6 = createSvgEl("text", { x: col2TextX, y: 1501, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l6.textContent = "Primary Key (PK)";
+      g.appendChild(l6);
+
+      // 7. Multivalued Attribute Double Oval ("arr")
+      g.appendChild(createSvgEl("ellipse", {
+        cx: col2IconX, cy: 1543, rx: 32, ry: 15,
+        fill: t.attrFill, stroke: t.attrStroke, "stroke-width": 1.5
+      }));
+      g.appendChild(createSvgEl("ellipse", {
+        cx: col2IconX, cy: 1543, rx: 28.5, ry: 11.5,
+        fill: "none", stroke: t.attrStroke, "stroke-width": 1.3
+      }));
+      const a7 = createSvgEl("text", {
+        x: col2IconX, y: 1547, fill: t.attrText, "font-size": 10.5, "font-weight": 600, "text-anchor": "middle"
+      });
+      a7.textContent = "arr";
+      g.appendChild(a7);
+      const l7 = createSvgEl("text", { x: col2TextX, y: 1540, fill: t.legendText, "font-size": 12.5, "font-weight": 600 });
+      l7.textContent = "Multivalued";
+      g.appendChild(l7);
+      const l7b = createSvgEl("text", { x: col2TextX, y: 1556, fill: t.legendText, "font-size": 11.5, "font-weight": 500 });
+      l7b.textContent = "Attribute (Array)";
+      g.appendChild(l7b);
+
+      return g;
+    }
+
+    /**
+     * Master SVG Renderer: builds layered groups (Frame -> Connector Lines ->
+     * Attribute Ovals -> Relationship Diamonds -> Entity Rectangles -> Cardinalities -> Legend)
+     * so connector lines terminate cleanly behind every shape edge.
+     */
+    function renderDiagram() {
+      const t = THEMES[state.theme];
+      const entityMap = getEntityMap();
+      const highlight = getHighlightSets();
+
+      // Clear previous SVG content cleanly
+      svgEl.innerHTML = "";
+
+      // Embedded SVG style block ensures crisp typography inside exported SVG & HD PNG
+      const styleEl = createSvgEl("style");
+      styleEl.textContent = `
+        text {
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+      `;
+      svgEl.appendChild(styleEl);
+
+      // 1. Canvas Background & Publication Double Frame
+      const bgGroup = createSvgEl("g", { id: "layer-frame" });
+      bgGroup.appendChild(createSvgEl("rect", {
+        x: 0, y: 0, width: VIEWBOX_W, height: VIEWBOX_H, fill: t.canvasBg
+      }));
+      // Outer bold frame (exact specified coordinates)
+      bgGroup.appendChild(createSvgEl("rect", {
+        x: 24, y: 24, width: 2452, height: 1602,
+        fill: t.canvasBg, stroke: t.frameStroke, "stroke-width": 2.5
+      }));
+      // Subtle inner hairline frame for academic publication polish
+      bgGroup.appendChild(createSvgEl("rect", {
+        x: 31, y: 31, width: 2438, height: 1588,
+        fill: "none", stroke: t.innerFrameStroke, "stroke-width": 0.9
+      }));
+
+      // Top-left Title Block inside frame (x=54, y=62)
+      const mainTitle = createSvgEl("text", {
+        x: 54, y: 62,
+        fill: t.titleColor,
+        "font-size": 21,
+        "font-weight": 800,
+        "letter-spacing": "0.04em"
+      });
+      mainTitle.textContent = "COLLEGE COMMUNITY PLATFORM — ER DIAGRAM (CHEN'S NOTATION)";
+      bgGroup.appendChild(mainTitle);
+
+      const subTitle = createSvgEl("text", {
+        x: 54, y: 84,
+        fill: t.subtitleColor,
+        "font-size": 13.5,
+        "font-weight": 500
+      });
+      subTitle.textContent = "MongoDB Database: 14 Active Collections + Conceptual Admin Auth";
+      bgGroup.appendChild(subTitle);
+
+      svgEl.appendChild(bgGroup);
+
+      // Layer Containers (strict painter's order)
+      const attrLinesLayer = createSvgEl("g", { id: "layer-attr-lines" });
+      const relLinesLayer = createSvgEl("g", { id: "layer-rel-lines" });
+      const attrsLayer = createSvgEl("g", { id: "layer-attributes" });
+      const relsLayer = createSvgEl("g", { id: "layer-relationships" });
+      const entitiesLayer = createSvgEl("g", { id: "layer-entities" });
+      const cardsLayer = createSvgEl("g", { id: "layer-cardinalities" });
+
+      // 2. Render Attribute Connectors & Ovals (if enabled)
+      if (state.showAttributes) {
+        state.entities.forEach((entity) => {
+          const isAttrActive = !highlight || highlight.primaryId === entity.id;
+          const dimClass = isAttrActive ? "er-element" : "er-element er-dimmed";
+
+          entity.attributes.forEach((attr) => {
+            // Connector line from Entity center to Attribute center (rendered behind both)
+            const line = createSvgEl("line", {
+              x1: entity.cx, y1: entity.cy,
+              x2: attr.cx, y2: attr.cy,
+              stroke: t.lineStroke,
+              "stroke-width": 1.6,
+              class: dimClass
+            });
+            attrLinesLayer.appendChild(line);
+
+            // Draggable Attribute Group
+            const attrG = createSvgEl("g", {
+              class: `draggable-node ${dimClass}`,
+              "data-drag-type": "attr",
+              "data-entity-id": entity.id,
+              "data-attr-id": attr.id
+            });
+
+            const { rx, ry } = getAttributeRadii(attr);
+
+            // Outer oval
+            attrG.appendChild(createSvgEl("ellipse", {
+              cx: attr.cx, cy: attr.cy, rx: rx, ry: ry,
+              fill: t.attrFill,
+              stroke: t.attrStroke,
+              "stroke-width": 1.6
+            }));
+
+            // Concentric inner oval for multivalued array attributes (3.5px gap)
+            if (attr.isMultivalued) {
+              attrG.appendChild(createSvgEl("ellipse", {
+                cx: attr.cx, cy: attr.cy,
+                rx: rx - 3.5, ry: ry - 3.5,
+                fill: "none",
+                stroke: t.attrStroke,
+                "stroke-width": 1.3
+              }));
+            }
+
+            // Attribute Label
+            const textAttrs = {
+              x: attr.cx,
+              y: attr.cy + 4.5,
+              fill: t.attrText,
+              "font-size": 12.5,
+              "font-weight": attr.isPK ? 700 : 500,
+              "text-anchor": "middle"
+            };
+            if (attr.isPK) {
+              textAttrs["text-decoration"] = "underline";
+            }
+            const labelEl = createSvgEl("text", textAttrs);
+            labelEl.textContent = attr.label;
+            attrG.appendChild(labelEl);
+
+            attrsLayer.appendChild(attrG);
+          });
+        });
+      }
+
+      // 3. Render Relationship Lines, Diamonds, & Cardinality Pills
+      state.relationships.forEach((rel) => {
+        const fromEnt = entityMap.get(rel.fromEntity);
+        const toEnt = entityMap.get(rel.toEntity);
+        if (!fromEnt || !toEnt) return;
+
+        const isRelActive = !highlight || highlight.activeRels.has(rel.id);
+        const dimClass = isRelActive ? "er-element" : "er-element er-dimmed";
+
+        // Connector Line: From Entity Center -> Diamond Center
+        relLinesLayer.appendChild(createSvgEl("line", {
+          x1: fromEnt.cx, y1: fromEnt.cy,
+          x2: rel.cx, y2: rel.cy,
+          stroke: t.lineStroke,
+          "stroke-width": 1.8,
+          class: dimClass
+        }));
+
+        // Connector Line: Diamond Center -> To Entity Center
+        relLinesLayer.appendChild(createSvgEl("line", {
+          x1: rel.cx, y1: rel.cy,
+          x2: toEnt.cx, y2: toEnt.cy,
+          stroke: t.lineStroke,
+          "stroke-width": 1.8,
+          class: dimClass
+        }));
+
+        // Relationship Diamond Group (Draggable)
+        const { hw, hh } = getDiamondSize(rel.label);
+        const relG = createSvgEl("g", {
+          class: `draggable-node ${dimClass}`,
+          "data-drag-type": "rel",
+          "data-rel-id": rel.id
+        });
+
+        const points = [
+          `${rel.cx},${rel.cy - hh}`,
+          `${rel.cx + hw},${rel.cy}`,
+          `${rel.cx},${rel.cy + hh}`,
+          `${rel.cx - hw},${rel.cy}`
+        ].join(" ");
+
+        relG.appendChild(createSvgEl("polygon", {
+          points,
+          fill: t.diamondFill,
+          stroke: t.diamondStroke,
+          "stroke-width": 2,
+          "stroke-linejoin": "round"
+        }));
+
+        const relText = createSvgEl("text", {
+          x: rel.cx,
+          y: rel.cy + 4.5,
+          fill: t.diamondText,
+          "font-size": 13,
+          "font-weight": 700,
+          "text-anchor": "middle"
+        });
+        relText.textContent = rel.label;
+        relG.appendChild(relText);
+        relsLayer.appendChild(relG);
+
+        // Cardinality Badges (From side & To side)
+        const cardPairs = [
+          { entity: fromEnt, label: rel.cardFrom },
+          { entity: toEnt, label: rel.cardTo }
+        ];
+
+        cardPairs.forEach(({ entity, label }) => {
+          const pos = computeCardinalityPosition(entity, rel);
+          const pillG = createSvgEl("g", { class: dimClass });
+
+          // Crisp white halo/pill behind cardinality so connector line never strikes through text
+          pillG.appendChild(createSvgEl("rect", {
+            x: pos.x - 11.5,
+            y: pos.y - 10.5,
+            width: 23,
+            height: 21,
+            rx: 6,
+            ry: 6,
+            fill: t.cardPillBg
+          }));
+
+          const cLabel = createSvgEl("text", {
+            x: pos.x,
+            y: pos.y + 5,
+            fill: t.cardText,
+            "font-size": 14.5,
+            "font-weight": 800,
+            "text-anchor": "middle"
+          });
+          cLabel.textContent = label;
+          pillG.appendChild(cLabel);
+          cardsLayer.appendChild(pillG);
+        });
+      });
+
+      // 4. Render Entity Rectangles (Draggable & Clickable)
+      state.entities.forEach((entity) => {
+        const isEntActive = !highlight || highlight.activeEntities.has(entity.id);
+        const isPrimarySelected = highlight && highlight.primaryId === entity.id;
+        const dimClass = isEntActive ? "er-element" : "er-element er-dimmed";
+
+        const entG = createSvgEl("g", {
+          class: `draggable-node ${dimClass}`,
+          "data-drag-type": "entity",
+          "data-entity-id": entity.id
+        });
+
+        const rx = entity.cx - entity.w / 2;
+        const ry = entity.cy - entity.h / 2;
+
+        // Selection ring when actively inspected
+        if (isPrimarySelected) {
+          entG.appendChild(createSvgEl("rect", {
+            x: rx - 5, y: ry - 5,
+            width: entity.w + 10, height: entity.h + 10,
+            rx: 7, ry: 7,
+            fill: "none",
+            stroke: state.theme === "teal" ? "#F6C453" : "#000000",
+            "stroke-width": 3
+          }));
+        }
+
+        const rectAttrs = {
+          x: rx, y: ry,
+          width: entity.w, height: entity.h,
+          rx: 4, ry: 4,
+          fill: entity.isConceptual ? t.conceptualFill : t.entityFill,
+          stroke: entity.isConceptual ? t.conceptualStroke : t.entityStroke,
+          "stroke-width": entity.isConceptual ? 2.2 : 2
+        };
+        if (entity.isConceptual) {
+          rectAttrs["stroke-dasharray"] = "7 5";
+        }
+        entG.appendChild(createSvgEl("rect", rectAttrs));
+
+        // Entity Label Text (handles optional subtitle for Conceptual ADMIN entity)
+        const fontSize = entity.label.length > 15 ? 13.5 : 15;
+        if (entity.subtitle) {
+          const titleEl = createSvgEl("text", {
+            x: entity.cx,
+            y: entity.cy - 2,
+            fill: entity.isConceptual ? t.conceptualText : t.entityText,
+            "font-size": 15,
+            "font-weight": 800,
+            "letter-spacing": "0.04em",
+            "text-anchor": "middle"
+          });
+          titleEl.textContent = entity.label;
+          entG.appendChild(titleEl);
+
+          const subEl = createSvgEl("text", {
+            x: entity.cx,
+            y: entity.cy + 15,
+            fill: entity.isConceptual ? t.conceptualText : t.entityText,
+            "font-size": 11.5,
+            "font-weight": 600,
+            "text-anchor": "middle",
+            opacity: 0.9
+          });
+          subEl.textContent = entity.subtitle;
+          entG.appendChild(subEl);
+        } else {
+          const titleEl = createSvgEl("text", {
+            x: entity.cx,
+            y: entity.cy + 5.5,
+            fill: entity.isConceptual ? t.conceptualText : t.entityText,
+            "font-size": fontSize,
+            "font-weight": 800,
+            "letter-spacing": "0.03em",
+            "text-anchor": "middle"
+          });
+          titleEl.textContent = entity.label;
+          entG.appendChild(titleEl);
+        }
+
+        entitiesLayer.appendChild(entG);
+      });
+
+      // Assemble Layers in Exact Z-Order
+      svgEl.appendChild(attrLinesLayer);
+      svgEl.appendChild(relLinesLayer);
+      svgEl.appendChild(attrsLayer);
+      svgEl.appendChild(relsLayer);
+      svgEl.appendChild(entitiesLayer);
+      svgEl.appendChild(cardsLayer);
+      svgEl.appendChild(buildLegendGroup(t));
+    }
+
+    /**
+     * Applies pan & zoom CSS transform to the stage wrapper and updates percentage readout.
+     */
+    function applyViewportTransform() {
+      stageEl.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.scale})`;
+      zoomResetBtn.textContent = `${Math.round(state.scale * 100)}%`;
+    }
+
+    /**
+     * Fits the entire 2500x1650 ER diagram comfortably inside the available viewport.
+     */
+    function fitToScreen() {
+      const rect = viewportEl.getBoundingClientRect();
+      const padX = 36;
+      const padY = 44;
+      const availW = Math.max(200, rect.width - padX * 2);
+      const availH = Math.max(200, rect.height - padY * 2);
+      const fitScale = Math.min(availW / VIEWBOX_W, availH / VIEWBOX_H);
+      state.scale = Math.max(0.2, Math.min(1.5, fitScale));
+      state.panX = (rect.width - VIEWBOX_W * state.scale) / 2;
+      state.panY = (rect.height - VIEWBOX_H * state.scale) / 2;
+      applyViewportTransform();
+    }
+
+    /**
+     * Zooms smoothly around a specific screen coordinate (defaults to viewport center).
+     */
+    function zoomAt(newScale, clientX, clientY) {
+      const clamped = Math.max(0.2, Math.min(2.4, newScale));
+      const rect = viewportEl.getBoundingClientRect();
+      const vx = (clientX !== undefined ? clientX : rect.left + rect.width / 2) - rect.left;
+      const vy = (clientY !== undefined ? clientY : rect.top + rect.height / 2) - rect.top;
+
+      // Convert viewport point to diagram coordinates before zoom
+      const diagramX = (vx - state.panX) / state.scale;
+      const diagramY = (vy - state.panY) / state.scale;
+
+      state.scale = clamped;
+      state.panX = vx - diagramX * state.scale;
+      state.panY = vy - diagramY * state.scale;
+      applyViewportTransform();
+    }
+
+    /**
+     * Updates the dismissible Entity Inspector card at bottom-right.
+     */
+    function updateEntityInfoCard() {
+      if (!state.selectedEntityId) {
+        infoCardEl.classList.add("hidden");
+        return;
+      }
+      const entity = state.entities.find((e) => e.id === state.selectedEntityId);
+      if (!entity) {
+        infoCardEl.classList.add("hidden");
+        return;
+      }
+
+      document.getElementById("info-entity-name").textContent = entity.label;
+      document.getElementById("info-badge").textContent = entity.isConceptual ? "Conceptual" : `${entity.attributes.length} Attrs`;
+      document.getElementById("info-collection-name").textContent = `MongoDB: ${entity.collection}`;
+      document.getElementById("info-description").textContent = entity.description;
+
+      const headerEl = document.getElementById("info-header");
+      if (state.theme === "bw") {
+        headerEl.className = "px-4 py-3 bg-slate-900 text-white flex items-start justify-between gap-2";
+      } else {
+        headerEl.className = "px-4 py-3 bg-[#0D7377] text-white flex items-start justify-between gap-2";
+      }
+
+      // Render FK reference chips
+      const fksContainer = document.getElementById("info-fks");
+      fksContainer.innerHTML = "";
+      entity.fks.forEach((fk) => {
+        const chip = document.createElement("span");
+        chip.className = "px-2 py-1 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-800";
+        chip.textContent = fk;
+        fksContainer.appendChild(chip);
+      });
+
+      // Render connected relationships
+      const relsContainer = document.getElementById("info-rels");
+      relsContainer.innerHTML = "";
+      const connectedRels = state.relationships.filter(
+        (r) => r.fromEntity === entity.id || r.toEntity === entity.id
+      );
+      connectedRels.forEach((r) => {
+        const li = document.createElement("li");
+        li.className = "flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-amber-50/70 border border-amber-200/70";
+        li.innerHTML = `
+          <span class="font-medium text-slate-800 truncate">${r.fromEntity} <span class="text-amber-700 font-bold">(${r.label})</span> ${r.toEntity}</span>
+          <span class="font-bold text-blue-700 shrink-0">${r.cardFrom} : ${r.cardTo}</span>
+        `;
+        relsContainer.appendChild(li);
+      });
+
+      infoCardEl.classList.remove("hidden");
+    }
+
+    /**
+     * Displays a brief non-blocking toast message.
+     */
+    function showToast(msg) {
+      toastTextEl.textContent = msg;
+      toastEl.classList.remove("opacity-0", "translate-y-[-8px]");
+      toastEl.classList.add("opacity-100", "translate-y-0");
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        toastEl.classList.add("opacity-0", "translate-y-[-8px]");
+        toastEl.classList.remove("opacity-100", "translate-y-0");
+      }, 2400);
+    }
+
+    /**
+     * Builds a clean, export-ready SVG string (always full opacity, zero dimming).
+     */
+    function buildCleanSvgString(width = VIEWBOX_W, height = VIEWBOX_H) {
+      const prevSelected = state.selectedEntityId;
+      if (prevSelected) {
+        state.selectedEntityId = null;
+        renderDiagram();
+      }
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute("xmlns", SVG_NS);
+      clone.setAttribute("width", String(width));
+      clone.setAttribute("height", String(height));
+      clone.setAttribute("viewBox", `0 0 ${VIEWBOX_W} ${VIEWBOX_H}`);
+      clone.removeAttribute("style");
+
+      const serializer = new XMLSerializer();
+      let svgText = serializer.serializeToString(clone);
+      if (!svgText.startsWith("<?xml")) {
+        svgText = `<?xml version="1.0" encoding="UTF-8"?>\n` + svgText;
+      }
+
+      if (prevSelected) {
+        state.selectedEntityId = prevSelected;
+        renderDiagram();
+      }
+      return svgText;
+    }
+
+    /**
+     * Export 1: Download HD PNG (3750 x 2475 resolution on crisp white canvas).
+     */
+    function exportHdPng() {
+      try {
+        showToast("Rendering 3750×2475 HD PNG...");
+        const targetW = 3750;
+        const targetH = 2475;
+        const svgString = buildCleanSvgString(targetW, targetH);
+        const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(svgBlob);
+
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement("canvas");
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            URL.revokeObjectURL(url);
+
+            canvas.toBlob((blob) => {
+              if (!blob) {
+                showToast("Could not generate PNG blob.");
+                return;
+              }
+              const dlUrl = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = dlUrl;
+              link.download = "College_Community_ER_Diagram.png";
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              setTimeout(() => URL.revokeObjectURL(dlUrl), 1000);
+              showToast("Downloaded College_Community_ER_Diagram.png");
+            }, "image/png");
+          } catch (err) {
+            console.error("Canvas PNG export error:", err);
+            showToast("PNG export failed. Try SVG or Print PDF.");
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast("SVG image rendering failed for PNG export.");
+        };
+        img.src = url;
+      } catch (err) {
+        console.error("HD PNG export failed:", err);
+        showToast("Export error occurred.");
+      }
+    }
+
+    /**
+     * Export 2: Download crisp vector SVG.
+     */
+    function exportSvg() {
+      try {
+        const svgString = buildCleanSvgString(VIEWBOX_W, VIEWBOX_H);
+        const blob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "College_Community_ER_Diagram.svg";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("Downloaded College_Community_ER_Diagram.svg");
+      } catch (err) {
+        console.error("SVG export failed:", err);
+        showToast("SVG export failed.");
+      }
+    }
+
+    /**
+     * Export 3: Print / Save PDF in clean landscape mode.
+     */
+    function printDiagram() {
+      const prevSelected = state.selectedEntityId;
+      if (prevSelected) {
+        state.selectedEntityId = null;
+        renderDiagram();
+        updateEntityInfoCard();
+      }
+      window.print();
+    }
+
+    // ==================== POINTER INTERACTIONS (DRAG NODES & PAN CANVAS) ====================
+
+    viewportEl.addEventListener("pointerdown", (e) => {
+      // Ignore right-click or clicks inside floating UI panels
+      if (e.button !== 0) return;
+      if (e.target.closest("#entity-info-card") || e.target.closest("#hint-pill")) return;
+
+      const dragTarget = e.target.closest("[data-drag-type]");
+      if (dragTarget) {
+        const dragType = dragTarget.getAttribute("data-drag-type");
+        if (dragType === "entity") {
+          const id = dragTarget.getAttribute("data-entity-id");
+          const ent = state.entities.find((item) => item.id === id);
+          if (ent) {
+            state.dragging = {
+              type: "entity", id,
+              startClientX: e.clientX, startClientY: e.clientY,
+              origCx: ent.cx, origCy: ent.cy, moved: false
+            };
+          }
+        } else if (dragType === "rel") {
+          const id = dragTarget.getAttribute("data-rel-id");
+          const rel = state.relationships.find((item) => item.id === id);
+          if (rel) {
+            state.dragging = {
+              type: "rel", id,
+              startClientX: e.clientX, startClientY: e.clientY,
+              origCx: rel.cx, origCy: rel.cy, moved: false
+            };
+          }
+        } else if (dragType === "attr") {
+          const entityId = dragTarget.getAttribute("data-entity-id");
+          const attrId = dragTarget.getAttribute("data-attr-id");
+          const ent = state.entities.find((item) => item.id === entityId);
+          const attr = ent?.attributes.find((a) => a.id === attrId);
+          if (attr) {
+            state.dragging = {
+              type: "attr", entityId, id: attrId,
+              startClientX: e.clientX, startClientY: e.clientY,
+              origCx: attr.cx, origCy: attr.cy, moved: false
+            };
+          }
+        }
+        viewportEl.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // Otherwise begin panning the canvas background
+      state.isPanning = true;
+      state.panStartClientX = e.clientX;
+      state.panStartClientY = e.clientY;
+      state.panOriginX = state.panX;
+      state.panOriginY = state.panY;
+      state.panMoved = false;
+      viewportEl.classList.add("is-panning");
+      viewportEl.setPointerCapture(e.pointerId);
+    });
+
+    viewportEl.addEventListener("pointermove", (e) => {
+      if (state.dragging) {
+        const dxScreen = e.clientX - state.dragging.startClientX;
+        const dyScreen = e.clientY - state.dragging.startClientY;
+        if (Math.hypot(dxScreen, dyScreen) > 3) {
+          state.dragging.moved = true;
+        }
+        const dxSvg = dxScreen / state.scale;
+        const dySvg = dyScreen / state.scale;
+
+        // Clamp within outer frame bounds (margin 48px)
+        const clampX = (x) => Math.max(60, Math.min(VIEWBOX_W - 60, Math.round(x)));
+        const clampY = (y) => Math.max(60, Math.min(VIEWBOX_H - 55, Math.round(y)));
+
+        if (state.dragging.type === "entity") {
+          const ent = state.entities.find((item) => item.id === state.dragging.id);
+          if (ent) {
+            ent.cx = clampX(state.dragging.origCx + dxSvg);
+            ent.cy = clampY(state.dragging.origCy + dySvg);
+          }
+        } else if (state.dragging.type === "rel") {
+          const rel = state.relationships.find((item) => item.id === state.dragging.id);
+          if (rel) {
+            rel.cx = clampX(state.dragging.origCx + dxSvg);
+            rel.cy = clampY(state.dragging.origCy + dySvg);
+          }
+        } else if (state.dragging.type === "attr") {
+          const ent = state.entities.find((item) => item.id === state.dragging.entityId);
+          const attr = ent?.attributes.find((a) => a.id === state.dragging.id);
+          if (attr) {
+            attr.cx = clampX(state.dragging.origCx + dxSvg);
+            attr.cy = clampY(state.dragging.origCy + dySvg);
+          }
+        }
+        renderDiagram();
+        return;
+      }
+
+      if (state.isPanning) {
+        const dx = e.clientX - state.panStartClientX;
+        const dy = e.clientY - state.panStartClientY;
+        if (Math.hypot(dx, dy) > 4) {
+          state.panMoved = true;
+        }
+        state.panX = state.panOriginX + dx;
+        state.panY = state.panOriginY + dy;
+        applyViewportTransform();
+      }
+    });
+
+    viewportEl.addEventListener("pointerup", (e) => {
+      if (state.dragging) {
+        const dragInfo = state.dragging;
+        state.dragging = null;
+        try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+
+        // If user clicked an entity without dragging, toggle selection highlight
+        if (dragInfo.type === "entity" && !dragInfo.moved) {
+          state.selectedEntityId = state.selectedEntityId === dragInfo.id ? null : dragInfo.id;
+          renderDiagram();
+          updateEntityInfoCard();
+        }
+        return;
+      }
+
+      if (state.isPanning) {
+        const wasMoved = state.panMoved;
+        state.isPanning = false;
+        viewportEl.classList.remove("is-panning");
+        try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+
+        // Clicking blank canvas clears entity highlight
+        if (!wasMoved && state.selectedEntityId) {
+          state.selectedEntityId = null;
+          renderDiagram();
+          updateEntityInfoCard();
+        }
+      }
+    });
+
+    // Smooth mouse-wheel zoom anchored to cursor position
+    viewportEl.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.91;
+      zoomAt(state.scale * zoomFactor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    // ==================== TOOLBAR BUTTON LISTENERS ====================
+
+    const btnThemeTeal = document.getElementById("btn-theme-teal");
+    const btnThemeBw = document.getElementById("btn-theme-bw");
+
+    function setTheme(themeKey) {
+      state.theme = themeKey;
+      if (themeKey === "teal") {
+        btnThemeTeal.className = "px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all bg-[#0D7377] text-white shadow-sm flex items-center gap-1.5";
+        btnThemeBw.className = "px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5";
+      } else {
+        btnThemeBw.className = "px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all bg-slate-900 text-white shadow-sm flex items-center gap-1.5";
+        btnThemeTeal.className = "px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-600 hover:text-slate-900 flex items-center gap-1.5";
+      }
+      renderDiagram();
+      updateEntityInfoCard();
+    }
+
+    btnThemeTeal.addEventListener("click", () => setTheme("teal"));
+    btnThemeBw.addEventListener("click", () => setTheme("bw"));
+
+    document.getElementById("btn-toggle-attrs").addEventListener("click", () => {
+      state.showAttributes = !state.showAttributes;
+      document.getElementById("attrs-toggle-label").textContent =
+        state.showAttributes ? "All Attributes" : "Entities Only";
+      renderDiagram();
+    });
+
+    document.getElementById("btn-zoom-in").addEventListener("click", () => zoomAt(state.scale * 1.18));
+    document.getElementById("btn-zoom-out").addEventListener("click", () => zoomAt(state.scale / 1.18));
+    document.getElementById("btn-zoom-reset").addEventListener("click", () => zoomAt(1.0));
+    document.getElementById("btn-fit").addEventListener("click", fitToScreen);
+
+    document.getElementById("btn-reset-layout").addEventListener("click", () => {
+      state.entities = cloneData(INITIAL_ENTITIES);
+      state.relationships = cloneData(INITIAL_RELATIONSHIPS);
+      state.selectedEntityId = null;
+      renderDiagram();
+      updateEntityInfoCard();
+      fitToScreen();
+      showToast("Layout restored to default coordinates");
+    });
+
+    document.getElementById("btn-close-info").addEventListener("click", () => {
+      state.selectedEntityId = null;
+      renderDiagram();
+      updateEntityInfoCard();
+    });
+
+    document.getElementById("btn-export-png").addEventListener("click", exportHdPng);
+    document.getElementById("btn-export-svg").addEventListener("click", exportSvg);
+    document.getElementById("btn-print").addEventListener("click", printDiagram);
+
+    // Re-fit smoothly if window is resized
+    window.addEventListener("resize", () => {
+      fitToScreen();
+    });
+
+    // ==================== INITIALIZATION ====================
+    window.addEventListener("DOMContentLoaded", () => {
+      renderDiagram();
+      fitToScreen();
+    });
+  </script>
+</body>
+</html>
